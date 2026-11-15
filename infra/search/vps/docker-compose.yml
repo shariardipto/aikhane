@@ -1,0 +1,53 @@
+# AiKhane's search server: SearXNG, with HTTPS and AiKhane's secret key checked in front of it by either
+#   - nginx you already run (ports 80/443 taken):  docker compose up -d
+#     SearXNG listens on 127.0.0.1:5171 only; nginx passes keyed requests to it (nginx-aikhane-search.conf).
+#   - or Caddy from this file (ports 80/443 free):  docker compose --profile caddy up -d
+#     Caddy gets a free certificate (renewed by itself) and checks the key.
+# Anything without the key gets a 404, so nobody else can use the server.
+# Caps: SearXNG can use at most 1 CPU core and 512 MB, so it never slows other things on the VPS.
+# Quiet: restarts by itself, starts on boot, small rotating logs. See ../README.md.
+services:
+  searxng:
+    image: docker.io/searxng/searxng:latest
+    restart: unless-stopped
+    environment:
+      SEARXNG_SECRET: ${SEARXNG_SECRET:?set SEARXNG_SECRET in .env}
+      SEARXNG_BASE_URL: https://${SEARCH_HOST:?set SEARCH_HOST in .env}/
+      # Wikipedia asks automated clients for a way to reach the operator (a web page or mailto: address).
+      SEARXNG_CONTACT_URL: ${SEARXNG_CONTACT_URL:-}
+    volumes:
+      - ./searxng/settings.yml:/etc/searxng/settings.yml:ro
+    # Reachable only from the VPS itself (nginx), never from outside.
+    ports:
+      - "127.0.0.1:5171:8080"
+    cpus: 1.0
+    mem_limit: 512m
+    logging:
+      driver: json-file
+      options: { max-size: "5m", max-file: "2" }
+
+  caddy:
+    # Only with --profile caddy, so it never fights an existing web server for ports 80/443.
+    profiles: [caddy]
+    image: docker.io/library/caddy:2-alpine
+    restart: unless-stopped
+    depends_on: [searxng]
+    environment:
+      SEARCH_HOST: ${SEARCH_HOST}
+      SEARCH_KEY: ${SEARCH_KEY:?set SEARCH_KEY in .env (the same key as in AiKhane's admin)}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    cpus: 0.5
+    mem_limit: 128m
+    logging:
+      driver: json-file
+      options: { max-size: "5m", max-file: "2" }
+
+volumes:
+  caddy-data:
+  caddy-config:

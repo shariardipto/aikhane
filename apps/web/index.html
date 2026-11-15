@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>AiKhane · সব AI, এইখানে</title>
+    <meta
+      name="description"
+      content="AiKhane is an AI assistant for Bangladesh: write, learn, code and plan in Bangla or English. Free to start, no card needed. Pay with bKash, Nagad, Rocket or bank."
+    />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <meta name="theme-color" content="#e9e8e3" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#151515" media="(prefers-color-scheme: dark)" />
+    <script>
+      // Apply saved theme and language before first paint.
+      try {
+        const t = localStorage.getItem("ak-theme");
+        if (t === "light" || t === "dark") document.documentElement.dataset.theme = t;
+        const l = localStorage.getItem("ak-lang");
+        if (l === "bn") document.documentElement.lang = "bn";
+      } catch {}
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

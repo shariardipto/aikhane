@@ -1,0 +1,34 @@
+{
+  "name": "aikhane",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@12.4.2",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "env:init": "node scripts/setup-env.mjs",
+    "dev": "pnpm --filter @repo/api dev",
+    "dev:admin": "pnpm --filter @repo/admin dev",
+    "dev:web": "pnpm --filter @repo/web dev",
+    "db:up": "docker compose up -d db",
+    "db:down": "docker compose down",
+    "db:migrate": "pnpm --filter @repo/db migrate",
+    "db:seed": "pnpm --filter @repo/db seed",
+    "db:studio": "pnpm --filter @repo/db studio",
+    "key:add": "pnpm --filter @repo/db key:add",
+    "provider:models": "pnpm --filter @repo/db provider:models",
+    "admin:promote": "pnpm --filter @repo/db admin:promote",
+    "admin:create": "pnpm --filter @repo/db admin:create",
+    "test": "pnpm -r --if-present test",
+    "typecheck": "pnpm -r --if-present typecheck",
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
+  },
+  "devDependencies": {
+    "@types/node": "^24.10.0",
+    "prettier": "3.10.1",
+    "typescript": "6.0.3",
+    "vitest": "^5.1.0"
+  }
+}

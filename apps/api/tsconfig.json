@@ -1,0 +1,10 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2023"],
+    "types": [],
+    // Resolve @repo/db to its Cloudflare Workers client, like wrangler does when bundling.
+    "customConditions": ["workerd"]
+  },
+  "include": ["src", "worker-configuration.d.ts"]
+}

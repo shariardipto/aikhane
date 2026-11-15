@@ -1,0 +1,16 @@
+# Generated or installed: never formatted by hand
+pnpm-lock.yaml
+node_modules/
+dist/
+coverage/
+.wrangler/
+.turbo/
+packages/db/src/generated/
+packages/db/prisma/migrations/
+**/worker-configuration.d.ts
+
+# Kept as written: docs (hand-made tables), YAML configs and the VPS setup files
+*.md
+*.yml
+*.yaml
+infra/

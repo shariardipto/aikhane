@@ -1,0 +1,1015 @@
+// AiKhane database.
+// Two clients are generated from this one schema:
+//   - nodejs  -> scripts, seed, and the API when it runs on a VPS
+//   - workerd -> the API on Cloudflare Workers
+// @repo/db picks the right one automatically (see package.json "exports").
+
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/node"
+  runtime      = "nodejs"
+  moduleFormat = "esm"
+}
+
+generator worker {
+  provider     = "prisma-client"
+  output       = "../src/generated/worker"
+  runtime      = "workerd"
+  moduleFormat = "esm"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ───────────────────────── Auth (Better Auth) ─────────────────────────
+// Field names must match Better Auth's core schema plus the admin and
+// phone-number plugins. Regenerate with the Better Auth CLI if plugins change.
+
+model User {
+  id                  String    @id
+  name                String
+  email               String    @unique
+  emailVerified       Boolean   @default(false)
+  image               String?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+  // admin plugin
+  role                String?   @default("user")
+  banned              Boolean?  @default(false)
+  banReason           String?
+  banExpires          DateTime?
+  /// Switched off by an admin (not a ban): can't sign in until switched back on.
+  deactivatedAt       DateTime?
+  // anonymous plugin: a guest chatting without signing up
+  isAnonymous         Boolean?  @default(false)
+  // phone-number plugin
+  phoneNumber         String?   @unique
+  phoneNumberVerified Boolean?  @default(false)
+
+  sessions      Session[]
+  accounts      Account[]
+  usageWindows  UsageWindow[]
+  conversations Conversation[]
+  preference    UserPreference?
+  // Request logs, passes and payments refer to users by id only (no foreign key), so reports
+  // stay correct after an account is deleted. A trigger clears the payer's phone number then.
+
+  @@map("user")
+}
+
+model Session {
+  id             String   @id
+  expiresAt      DateTime
+  token          String   @unique
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  ipAddress      String?
+  userAgent      String?
+  userId         String
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  // admin plugin
+  impersonatedBy String?
+
+  @@index([userId])
+  @@map("session")
+}
+
+model Account {
+  id                    String    @id
+  accountId             String
+  providerId            String
+  userId                String
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?
+  accessTokenExpiresAt  DateTime?
+  refreshTokenExpiresAt DateTime?
+  scope                 String?
+  password              String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  @@index([userId])
+  @@map("account")
+}
+
+model Verification {
+  id         String   @id
+  identifier String
+  value      String
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([identifier])
+  @@map("verification")
+}
+
+model RateLimit {
+  id          String @id
+  key         String @unique
+  count       Int
+  lastRequest BigInt
+
+  @@map("rate_limit")
+}
+
+// ───────────────────────── Providers & key pools ─────────────────────────
+
+enum ProviderKind {
+  OPENAI_COMPATIBLE
+}
+
+enum KeyStatus {
+  ACTIVE
+  DISABLED // turned off by an admin
+  INVALID // provider rejected it (revoked / banned); needs a look
+}
+
+model Provider {
+  id                  String         @id // "groq", "gemini", "openrouter"
+  name                String
+  kind                ProviderKind   @default(OPENAI_COMPATIBLE)
+  baseUrl             String
+  isPaid              Boolean        @default(false) // kept in step with access == PAID
+  access              ProviderAccess @default(FREE)
+  keyMode             KeyMode        @default(REQUIRED)
+  keyUrl              String?
+  /// Where to list models when it isn't {baseUrl}/models (Cohere, Cloudflare). May contain {account}.
+  modelsUrl           String?
+  enabled             Boolean        @default(true)
+  supportsStreamUsage Boolean        @default(true)
+  extraHeaders        Json?
+  notes               String?
+  lastSyncedAt        DateTime?
+  lastSyncError       String?
+  createdAt           DateTime       @default(now())
+  updatedAt           DateTime       @updatedAt
+
+  keys   ProviderKey[]
+  routes ModelRoute[]
+  models ProviderModel[]
+
+  @@map("provider")
+}
+
+model ProviderKey {
+  id                  String    @id @default(cuid())
+  providerId          String
+  provider            Provider  @relation(fields: [providerId], references: [id], onDelete: Cascade)
+  label               String // e.g. "groq account 3 (rahim@gmail.com)"
+  encryptedKey        String // AES-256-GCM, see @repo/core crypto
+  keyHint             String // "…abcd"
+  status              KeyStatus @default(ACTIVE)
+  weight              Int       @default(1)
+  dailyRequestLimit   Int? // null = unknown / no limit we enforce
+  dayStartedAt        DateTime?
+  dayRequests         Int       @default(0)
+  cooldownUntil       DateTime?
+  consecutiveFailures Int       @default(0)
+  lastError           String?
+  lastUsedAt          DateTime?
+  totalRequests       Int       @default(0)
+  totalTokens         BigInt    @default(0)
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  /// The anonymous connection of a provider that needs no key (Kilo, OVH, AI Horde…).
+  keyless       Boolean   @default(false)
+  modelCount    Int       @default(0) // models this key listed at the last sync
+  lastSyncedAt  DateTime?
+  lastSyncError String?
+
+  /// Quotas the admin knows about (requests per day is dailyRequestLimit above). null = not known.
+  dailyTokenLimit   Int?
+  monthlyTokenLimit Int?
+  /// The provider sets no limit on this connection.
+  unlimited         Boolean @default(false)
+  /// Connections from the same provider account share one quota: give them the same group name.
+  quotaGroup        String?
+
+  models ProviderKeyModel[]
+  quotas QuotaSnapshot[]
+
+  @@index([providerId, status])
+  @@map("provider_key")
+}
+
+// ───────────────────────── Models & plans ─────────────────────────
+
+enum ModelTier {
+  FREE // served from the free provider pool, charged in units
+  PREMIUM // paid upstream (Claude, GPT…), charged against premium credits
+}
+
+/// Where a model shows in the app's model picker.
+enum ModelMenu {
+  MAIN // the short main list: Fast, Smart, Expert (the router picks the upstream model)
+  PREMIUM_MENU // inside "Premium": specific models the user picks by name (Claude, GPT, DeepSeek…)
+  HIDDEN // not in the picker: Guest (serves guests' "Fast") and Vision (serves messages with images)
+}
+
+/// What a public model is for. FAST…VISION are one system model each; PREMIUM has one per named model.
+/// How a category answers Bangla and Banglish messages.
+enum BanglaMode {
+  /// Its Bangla models answer directly.
+  DIRECT
+  /// Its other models work out the answer in English, then a Bangla model writes it in Bangla / Banglish.
+  TWO_STEP
+}
+
+enum ModelCategory {
+  FAST
+  SMART
+  EXPERT
+  GUEST
+  VISION
+  /// The Code workspace's models (Code effort; Max only). Was "Premium" before Nov 2026.
+  CODING
+}
+
+model Model {
+  id                String         @id // public id the apps use, e.g. "fast", "claude-sonnet"
+  displayName       String
+  description       String?
+  tier              ModelTier      @default(FREE)
+  menu              ModelMenu      @default(PREMIUM_MENU)
+  category          ModelCategory?
+  enabled           Boolean        @default(true)
+  sortOrder         Int            @default(0)
+  contextWindow     Int            @default(32000)
+  maxOutputTokens   Int            @default(4096)
+  capabilities      String[]       @default([])
+  systemPrompt      String?
+  /// Bangla and Banglish messages: answered by the Bangla models directly, or in two steps.
+  banglaMode        BanglaMode     @default(DIRECT)
+  /// Usage multiplier: a message's tokens count this many times against the user's allowance
+  /// (Fast 1×, Smart 2×, Expert 3×, Code 4× by default).
+  usageMultiplier   Int            @default(1) @map("unitCost")
+  // real cost in micro-USD per 1M tokens (premium billing + cost reports)
+  inputPriceMicros  Int            @default(0)
+  outputPriceMicros Int            @default(0)
+  createdAt         DateTime       @default(now())
+  updatedAt         DateTime       @updatedAt
+
+  routes ModelRoute[]
+  plans  PlanModel[]
+
+  @@index([category])
+  @@map("model")
+}
+
+/// One public model can be served by several providers. Lower priority runs first.
+/// Assigning a discovered model to a category creates a route; removing the assignment deletes it.
+model ModelRoute {
+  id              String         @id @default(cuid())
+  modelId         String
+  model           Model          @relation(fields: [modelId], references: [id], onDelete: Cascade)
+  providerId      String
+  provider        Provider       @relation(fields: [providerId], references: [id], onDelete: Cascade)
+  upstreamModel   String // the provider's own model name
+  providerModelId String?
+  providerModel   ProviderModel? @relation(fields: [providerModelId], references: [id], onDelete: Cascade)
+  priority        Int            @default(0)
+  enabled         Boolean        @default(true)
+  /// Writes Bangla well: answers this category's Bangla and Banglish messages.
+  bangla          Boolean        @default(false)
+
+  @@unique([modelId, providerId, upstreamModel])
+  @@index([modelId, priority])
+  @@index([providerModelId])
+  @@map("model_route")
+}
+
+enum ProviderAccess {
+  FREE // free models / free tier only
+  PAID // pay to use
+  BOTH // free and paid models or tiers
+}
+
+enum KeyMode {
+  REQUIRED // needs an API key
+  OPTIONAL // works without one; a key raises limits
+  NONE // no key at all
+}
+
+enum ModelAccess {
+  FREE
+  PAID
+  UNKNOWN // the provider doesn't say; see the provider's access
+}
+
+enum SizeTier {
+  FRONTIER
+  LARGE
+  MEDIUM
+  SMALL
+  UNKNOWN
+}
+
+enum ConnectionStatus {
+  UNKNOWN // listed, never used or tested
+  OK // answered recently
+  UNAVAILABLE // listed but this key's account can't use it (404), or no longer listed
+  ERROR // last test or request failed for another reason
+}
+
+/// A model a provider offers, found by syncing its /models list. Nothing here is hand-written:
+/// it appears when a connected key lists it and is marked missing when none does any more.
+model ProviderModel {
+  id                String      @id @default(cuid())
+  providerId        String
+  provider          Provider    @relation(fields: [providerId], references: [id], onDelete: Cascade)
+  upstreamId        String // the provider's model name
+  displayName       String
+  ownedBy           String?
+  contextWindow     Int?
+  maxOutput         Int?
+  /// micro-USD per 1M tokens, as the provider reports them
+  inputPriceMicros  Int?
+  outputPriceMicros Int?
+  access            ModelAccess @default(UNKNOWN)
+  vision            Boolean     @default(false)
+  tools             Boolean     @default(false)
+  moderated         Boolean?
+  sizeTier          SizeTier    @default(UNKNOWN)
+  intelligenceRank  Int? // FreeLLMAPI catalog: 1 = smartest
+  speedRank         Int? // FreeLLMAPI catalog: 1 = fastest
+  /// Where each fact came from: { context, price, vision, tier, intelligence } → "provider" | "catalog" | "estimated"
+  sources           Json?
+  missing           Boolean     @default(false)
+  firstSeenAt       DateTime    @default(now())
+  lastSeenAt        DateTime    @default(now())
+
+  connections ProviderKeyModel[]
+  routes      ModelRoute[]
+
+  @@unique([providerId, upstreamId])
+  @@map("provider_model")
+}
+
+/// Which connection (API key) can serve which discovered model, with that connection's own health.
+model ProviderKeyModel {
+  keyId           String
+  key             ProviderKey      @relation(fields: [keyId], references: [id], onDelete: Cascade)
+  providerModelId String
+  providerModel   ProviderModel    @relation(fields: [providerModelId], references: [id], onDelete: Cascade)
+  listed          Boolean          @default(true) // in this key's /models list at the last sync
+  status          ConnectionStatus @default(UNKNOWN)
+  lastCheckedAt   DateTime?
+  lastLatencyMs   Int?
+  lastError       String?
+
+  @@id([keyId, providerModelId])
+  @@index([providerModelId])
+  @@map("provider_key_model")
+}
+
+model Plan {
+  id           String       @id // "free", "plus", "pro", "max"
+  name         String
+  description  String?
+  priceBdt     Int          @default(0)
+  durationDays Int          @default(30)
+  /// Weighted tokens per week (tokens × the effort's multiplier). The 5-hour limit is weekly ÷ 33.6 (spread evenly).
+  weeklyTokens Int          @default(150000)
+  /// What this plan's users see about their usage: percentages, token numbers, or both.
+  usageDisplay UsageDisplay @default(BOTH)
+  perMinute    Int          @default(10)
+  /// Signed-in users on this plan may attach images and files.
+  attachments  Boolean      @default(true)
+  // who gets the free pool first when it's busy (higher = first)
+  priority     Int          @default(0)
+  isPublic     Boolean      @default(true)
+  sortOrder    Int          @default(0)
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+
+  models        PlanModel[]
+  subscriptions Subscription[]
+  payments      Payment[]
+
+  @@map("plan")
+}
+
+model PlanModel {
+  planId  String
+  plan    Plan   @relation(fields: [planId], references: [id], onDelete: Cascade)
+  modelId String
+  model   Model  @relation(fields: [modelId], references: [id], onDelete: Cascade)
+
+  @@id([planId, modelId])
+  @@map("plan_model")
+}
+
+enum SubscriptionStatus {
+  ACTIVE
+  EXPIRED
+  CANCELLED
+}
+
+/// A 30-day pass. No auto-renew: local gateways make recurring billing hard.
+model Subscription {
+  id        String             @id @default(cuid())
+  userId    String // plain id: the pass stays in reports after the account is deleted
+  planId    String
+  plan      Plan               @relation(fields: [planId], references: [id])
+  status    SubscriptionStatus @default(ACTIVE)
+  startsAt  DateTime
+  endsAt    DateTime
+  paymentId String?            @unique
+  payment   Payment?           @relation(fields: [paymentId], references: [id])
+  createdAt DateTime           @default(now())
+
+  @@index([userId, endsAt])
+  @@map("subscription")
+}
+
+// ───────────────────────── Usage ─────────────────────────
+
+enum UsageWindowKind {
+  FIVE_HOUR
+  WEEKLY
+}
+
+enum UsageDisplay {
+  PERCENT
+  TOKENS
+  BOTH
+  /// No usage numbers or bars at all; users only see the notice when they reach a limit.
+  NONE
+}
+
+/// One row per user per window kind, reset in place when the window ends. A window starts with the
+/// user's first message and lasts a fixed time (5 hours / 7 days), like Claude's limits.
+model UsageWindow {
+  id         String          @id @default(cuid())
+  userId     String
+  user       User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  kind       UsageWindowKind
+  startedAt  DateTime
+  /// Weighted tokens used in this window (includes amounts reserved for replies still running).
+  tokensUsed Int             @default(0)
+  updatedAt  DateTime        @updatedAt
+
+  @@unique([userId, kind])
+  @@map("usage_window")
+}
+
+enum RequestStatus {
+  OK
+  ERROR
+  ABORTED
+}
+
+/// Where a reply came from.
+enum AnswerSource {
+  MODEL // a provider's model answered (or was tried)
+  IDENTITY // AiKhane's fixed identity reply, no model called (before identity questions went to the model)
+}
+
+/// What a request cost us at the provider.
+enum CostStatus {
+  FREE // nothing to pay: free model, or no reply was produced
+  KNOWN // priced from the provider's reported charge or its price list
+  UNKNOWN // a paid model whose price isn't known
+}
+
+/// One row per user message. Ids are plain strings (no foreign keys) so the history stays
+/// complete when users, keys, providers or models are deleted later.
+model RequestLog {
+  id                  String            @id @default(cuid())
+  userId              String
+  /// The plan the user was on when sending (guest, free, plus…).
+  planId              String?
+  /// What the user picked (fast, smart, expert, a premium entry).
+  requestedModelId    String?
+  /// The model that answered: the picked one, or the hidden Guest / Vision pool.
+  modelId             String
+  premium             Boolean           @default(false)
+  providerId          String?
+  providerKeyId       String?
+  providerModelId     String?
+  upstreamModel       String?
+  /// The same model across providers shares one key (e.g. "llama-3.3-70b").
+  modelKey            String?
+  conversationId      String?
+  answeredBy          AnswerSource      @default(MODEL)
+  status              RequestStatus
+  errorCode           String?
+  /// rate_limited, timeout, auth, no_routes, providers_unavailable… (see analytics)
+  errorKind           String?
+  httpStatus          Int?
+  attempts            Int               @default(1)
+  imageCount          Int               @default(0)
+  /// Attached files other than images.
+  fileCount           Int               @default(0)
+  /// The message asked who or what the assistant is; the model answered from the AiKhane About brief.
+  identityQuestion    Boolean           @default(false)
+  /// A "+" menu tool used: "image" (Create image) or "search" (Web search). Counted for the daily limits.
+  tool                String?
+  /// Web search: which source answered ("primary", "space", "tavily", "wikipedia").
+  toolSource          String?
+  /// The message was in Bangla ("bn") or Banglish ("banglish"); null for English.
+  language            String?
+  /// A Bangla / Banglish reply came out broken (other scripts, broken letters). Null when not checked.
+  banglaBroken        Boolean?
+  /// Two-step Bangla: the model that worked out the answer in English (the row's own provider and model
+  /// wrote it in Bangla). Its tokens are included in the row's tokens, units and costs.
+  draftProviderId     String?
+  draftUpstreamModel  String?
+  draftInputTokens    Int?
+  draftOutputTokens   Int?
+  /// The Code effort with images its models can't read: an image-reading (Vision) model read them into
+  /// text first, and the Coding model answered from that. Its tokens are included in the row's tokens and costs.
+  readerProviderId    String?
+  readerUpstreamModel String?
+  readerInputTokens   Int?
+  readerOutputTokens  Int?
+  /// An incognito chat (signed-in, Chat only): nothing was saved, and its files were deleted after the reply.
+  incognito           Boolean           @default(false)
+  /// The workspace the message was sent from (Chat or Code); null on rows from before Code existed.
+  mode                ConversationMode?
+  /// The token saver (Dashboard → Tokens & capacity): OFF, MEASURE or ON when this message was sent; null before it existed.
+  optimizerMode       String?
+  /// Estimated input tokens (characters ÷ 4) of the full request and of the trimmed one. In MEASURE the full one
+  /// was sent and the trimmed one is what ON would have sent.
+  promptTokensBefore  Int?
+  promptTokensAfter   Int?
+  /// Earlier messages the history budget left out, and the time trimming took (ms).
+  historyDropped      Int?
+  optimizeMs          Int?
+  /// Input tokens the provider served from its prompt cache, when it says.
+  cachedTokens        Int?
+  /// The running summary written after this reply (one short call, never charged to the user).
+  summaryInputTokens  Int?
+  summaryOutputTokens Int?
+  inputTokens         Int               @default(0)
+  outputTokens        Int               @default(0)
+  /// The provider didn't report usage, so the token counts are estimated.
+  tokensEstimated     Boolean           @default(false)
+  /// Before the token allowances (Nov 2026): usage units. New rows use weightedTokens.
+  units               Int               @default(0)
+  /// The effort the user picked ("fast", "smart", "expert", "code"); null on older rows.
+  effort              String?
+  /// That effort's usage multiplier when the message was sent.
+  multiplier          Int?
+  /// (input + output tokens) × multiplier: what was taken from the user's allowance.
+  weightedTokens      Int?
+  /// Charged to the user's premium credits (micro-USD).
+  costMicros          Int               @default(0)
+  /// What we pay the provider (micro-USD), split by input and output.
+  inputCostMicros     Int               @default(0)
+  outputCostMicros    Int               @default(0)
+  costStatus          CostStatus        @default(FREE)
+  latencyMs           Int               @default(0)
+  ttftMs              Int?
+  /// Salted SHA-256 of the caller's IP (never the IP itself). Used for guest limits per network.
+  ipHash              String?
+  startedAt           DateTime?
+  /// When the reply finished.
+  createdAt           DateTime          @default(now())
+
+  @@index([userId, createdAt])
+  @@index([createdAt])
+  @@index([ipHash, createdAt])
+  @@map("request_log")
+}
+
+/// Every call to a provider for a message, including the failed ones before a key answered.
+model RequestAttempt {
+  id              String   @id @default(cuid())
+  requestId       String
+  providerId      String
+  keyId           String
+  providerModelId String?
+  upstreamModel   String?
+  modelKey        String?
+  /// "ok" or a failure kind (rate_limited, quota, auth, timeout…)
+  kind            String
+  httpStatus      Int?
+  ms              Int      @default(0)
+  message         String?
+  createdAt       DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([keyId, createdAt])
+  @@index([requestId])
+  @@map("request_attempt")
+}
+
+// ───────────────────────── Analytics summaries ─────────────────────────
+// Rebuilt from request_log / request_attempt by a job every 5 minutes (recent hours only),
+// so the dashboard reads a few rows instead of every message. They keep history after raw logs
+// are pruned. Ids are plain strings; "" means none.
+
+model UsageHourly {
+  id                  BigInt        @id @default(autoincrement())
+  hour                DateTime
+  planId              String
+  requestedModelId    String
+  modelId             String
+  providerId          String
+  keyId               String
+  providerModelId     String
+  modelKey            String
+  upstreamModel       String
+  answeredBy          AnswerSource
+  status              RequestStatus
+  errorKind           String
+  requests            Int
+  imageRequests       Int
+  estimatedRequests   Int
+  inputTokens         BigInt
+  outputTokens        BigInt
+  inputCostMicros     BigInt
+  outputCostMicros    BigInt
+  unknownCostRequests Int
+  billedCostMicros    BigInt
+  latencySumMs        BigInt
+  ttftSumMs           BigInt
+  ttftCount           Int
+  /// Counts per latency bucket (see LATENCY_BUCKETS_MS in @repo/server analytics)
+  latencyHist         Int[]
+  ttftHist            Int[]
+
+  @@index([hour])
+  @@map("usage_hourly")
+}
+
+model AttemptHourly {
+  id              BigInt   @id @default(autoincrement())
+  hour            DateTime
+  providerId      String
+  keyId           String
+  providerModelId String
+  modelKey        String
+  upstreamModel   String
+  kind            String
+  attempts        Int
+  msSum           BigInt
+  lastAt          DateTime
+
+  @@index([hour])
+  @@map("attempt_hourly")
+}
+
+/// One row per user per Dhaka day per plan: active users, heavy users, sessions.
+model UserDay {
+  day           DateTime @db.Date
+  userId        String
+  planId        String
+  requests      Int
+  ok            Int
+  errors        Int
+  imageRequests Int
+  inputTokens   BigInt
+  outputTokens  BigInt
+  costMicros    BigInt
+  billedMicros  BigInt
+  firstAt       DateTime
+  lastAt        DateTime
+  /// Sessions: messages less than 30 minutes apart.
+  sessions      Int
+  activeSeconds Int
+
+  @@id([day, userId, planId])
+  @@index([userId])
+  @@map("user_day")
+}
+
+/// Counts that can't be rebuilt later once accounts are deleted.
+model PlatformDaily {
+  day             DateTime @id @db.Date
+  registeredUsers Int
+  newUsers        Int
+  phoneVerified   Int
+  newGuests       Int
+  /// { planId: active passes }
+  activePasses    Json
+  updatedAt       DateTime @updatedAt
+
+  @@map("platform_daily")
+}
+
+/// The latest limit a provider reported for a connection (rate-limit headers or a balance endpoint).
+model QuotaSnapshot {
+  id              String      @id @default(cuid())
+  keyId           String
+  key             ProviderKey @relation(fields: [keyId], references: [id], onDelete: Cascade)
+  providerId      String
+  /// "" = the whole account; otherwise the limit is for this model only.
+  providerModelId String      @default("")
+  unit            String // requests | tokens | usd
+  window          String // minute | hour | day | month | total | unknown
+  limit           Float?
+  remaining       Float?
+  resetAt         DateTime?
+  source          String // headers | balance
+  observedAt      DateTime
+
+  @@unique([keyId, providerModelId, unit, window])
+  @@index([providerId])
+  @@map("quota_snapshot")
+}
+
+/// Names of deleted connections, so old reports still say "OpenRouter 2".
+model ArchivedConnection {
+  keyId        String   @id
+  providerId   String
+  providerName String
+  label        String
+  keyHint      String
+  deletedAt    DateTime @default(now())
+
+  @@map("archived_connection")
+}
+
+// ───────────────────────── Monitoring ─────────────────────────
+
+enum AlertSeverity {
+  INFO
+  WARNING
+  CRITICAL
+}
+
+/// A problem found by the alert rules. One open alert per rule + scope; resolved when it clears.
+model Alert {
+  id             String        @id @default(cuid())
+  rule           String
+  scope          String // system | provider | key | model | user | payment
+  scopeId        String        @default("")
+  severity       AlertSeverity
+  title          String
+  detail         String?
+  data           Json?
+  firstSeenAt    DateTime      @default(now())
+  lastSeenAt     DateTime      @default(now())
+  resolvedAt     DateTime?
+  acknowledgedAt DateTime?
+  acknowledgedBy String?
+
+  @@index([resolvedAt])
+  @@index([rule, scopeId])
+  @@map("alert")
+}
+
+/// Written by the scheduled job every 5 minutes: the API Worker is alive and the database answers.
+model HealthCheck {
+  id     String   @id @default(cuid())
+  at     DateTime @default(now())
+  source String // api-cron | admin
+  dbOk   Boolean
+  dbMs   Int?
+  error  String?
+
+  @@index([at])
+  @@map("health_check")
+}
+
+// ───────────────────────── Finance ─────────────────────────
+
+/// Running costs other than AI providers (hosting, SMS, salaries…), entered by an admin.
+model Expense {
+  id        String   @id @default(cuid())
+  date      DateTime @db.Date
+  category  String
+  amount    Decimal  @db.Decimal(14, 2)
+  currency  String // BDT | USD
+  note      String?
+  createdBy String
+  createdAt DateTime @default(now())
+
+  @@index([date])
+  @@map("expense")
+}
+
+/// USD → BDT, one row per day, from a free exchange-rate service.
+model ExchangeRate {
+  date      DateTime @id @db.Date
+  usdToBdt  Decimal  @db.Decimal(12, 4)
+  source    String
+  fetchedAt DateTime @default(now())
+
+  @@map("exchange_rate")
+}
+
+// ───────────────────────── Chat history ─────────────────────────
+// Kept in Postgres for now. Message text moves to R2 when the database grows.
+
+enum MessageRole {
+  USER
+  ASSISTANT
+}
+
+enum ConversationMode {
+  CHAT
+  CODE
+}
+
+model Conversation {
+  id        String           @id @default(cuid())
+  userId    String
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title     String
+  /// Chat or the Code workspace; each lists its own history.
+  mode      ConversationMode @default(CHAT)
+  modelId   String?
+  archived  Boolean          @default(false)
+  /// Pinned to the top of the sidebar (when); null = not pinned.
+  pinnedAt     DateTime?
+  /// The token saver's running summary of the older part of a long chat, and the time of the last message in it.
+  summary      String?
+  summaryUntil DateTime?
+  createdAt DateTime         @default(now())
+  updatedAt DateTime         @updatedAt
+  messages  Message[]
+
+  @@index([userId, updatedAt])
+  @@index([userId, mode, updatedAt])
+  /// Search chats by title (trigram index).
+  @@index([title(ops: raw("gin_trgm_ops"))], type: Gin, map: "conversation_title_trgm_idx")
+  @@map("conversation")
+}
+
+model Message {
+  id             String       @id @default(cuid())
+  conversationId String
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  role           MessageRole
+  content        String
+  reasoning      String?
+  modelId        String?
+  inputTokens    Int?
+  outputTokens   Int?
+  /// Before the token allowances: usage units. New messages use weightedTokens.
+  units          Int?
+  weightedTokens Int?
+  /// Web search: the pages the reply used, [{ title, url }].
+  sources        Json?
+  createdAt      DateTime     @default(now())
+
+  attachments Attachment[]
+
+  @@index([conversationId, createdAt])
+  /// Search chats: case-insensitive "contains" on the text (trigram index; English, Bangla, Banglish alike).
+  @@index([content(ops: raw("gin_trgm_ops"))], type: Gin, map: "message_content_trgm_idx")
+  @@map("message")
+}
+
+/// What kind of file an attachment is (decides how models can use it).
+enum AttachmentKind {
+  IMAGE // PNG, JPEG, WebP, GIF: shown to models that can see images
+  DOCUMENT // PDF, Word, RTF…: their text is read
+  TEXT // plain text and code
+  SPREADSHEET
+  PRESENTATION
+  ARCHIVE // zip, rar…: only the file list (zip) or the name is shared
+  AUDIO
+  VIDEO
+  OTHER
+}
+
+/// A file attached to a message (signed-in users only: guest chats are never stored).
+/// Uploaded first (messageId null, counted against its composer draft), linked to the message when sent.
+/// The file is in object storage (R2) at storageKey, its extracted text at storageKey + ".txt".
+/// Everything is deleted after the retention period (expiresAt).
+model Attachment {
+  id         String         @id @default(cuid())
+  messageId  String?
+  message    Message?       @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  userId     String
+  /// The composer draft that uploaded it, until the message is sent.
+  draftId    String?
+  name       String         @default("image")
+  mime       String
+  kind       AttachmentKind @default(IMAGE)
+  bytes      Int
+  storageKey String?
+  /// Characters of extracted text stored next to the file (null = none).
+  textChars  Int?
+  /// Pages, sheets or slides, when known.
+  parts      Int?
+  /// "no_text" (e.g. a scanned PDF) or "not_readable" (video, audio…): models only get the name.
+  note       String?
+  /// Images saved before files moved to object storage.
+  data       Bytes?
+  createdAt  DateTime       @default(now())
+  expiresAt  DateTime?
+
+  @@index([messageId])
+  @@index([userId, draftId])
+  @@index([expiresAt])
+  @@map("attachment")
+}
+
+// ───────────────────────── Payments ─────────────────────────
+
+enum PaymentMethod {
+  BKASH
+  NAGAD
+  ROCKET
+  BANK
+  BANGLA_QR
+  SSLCOMMERZ
+  OTHER
+}
+
+enum PaymentStatus {
+  PENDING // waiting for an admin to check the transaction ID
+  APPROVED
+  REJECTED
+  REFUNDED // approved, then (partly) paid back
+}
+
+enum PaymentKind {
+  PLAN
+  TOPUP
+}
+
+model Payment {
+  id            String        @id @default(cuid())
+  userId        String // plain id: the payment stays in reports after the account is deleted
+  kind          PaymentKind   @default(PLAN)
+  planId        String?
+  plan          Plan?         @relation(fields: [planId], references: [id])
+  method        PaymentMethod
+  amountBdt     Int
+  transactionId String // bKash/Nagad TrxID or bank reference
+  senderNumber  String?
+  status        PaymentStatus @default(PENDING)
+  reviewedBy    String?
+  reviewedAt    DateTime?
+  note          String?
+  refundBdt     Int?
+  refundedAt    DateTime?
+  refundedBy    String?
+  createdAt     DateTime      @default(now())
+  subscription  Subscription?
+
+  @@unique([method, transactionId]) // the same TrxID can't be used twice
+  @@index([status, createdAt])
+  @@index([userId])
+  @@map("payment")
+}
+
+// ───────────────────────── Admin ─────────────────────────
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  actorId   String
+  action    String // e.g. "key.create", "plan.update", "payment.approve"
+  target    String?
+  data      Json?
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+  @@map("audit_log")
+}
+
+model Setting {
+  key       String   @id
+  value     Json
+  updatedAt DateTime @updatedAt
+
+  @@map("setting")
+}
+
+/// Settings that follow the user to every device (theme stays per device, in the browser).
+model UserPreference {
+  userId        String   @id
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// "en" or "bn".
+  language      String?
+  /// The effort new chats start with: "fast", "smart" or "expert".
+  defaultEffort String?
+  updatedAt     DateTime @updatedAt
+
+  @@map("user_preference")
+}
+
+enum SupportStatus {
+  OPEN
+  CLOSED
+}
+
+/// A message sent from the Support page's contact form. userId is a plain id (kept if the account goes).
+model SupportMessage {
+  id        String        @id @default(cuid())
+  userId    String?
+  name      String
+  email     String
+  subject   String
+  body      String
+  status    SupportStatus @default(OPEN)
+  /// The admin's private note.
+  note      String?
+  handledBy String?
+  handledAt DateTime?
+  createdAt DateTime      @default(now())
+
+  @@index([status, createdAt])
+  @@map("support_message")
+}

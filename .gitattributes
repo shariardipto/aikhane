@@ -1,0 +1,3 @@
+# Server files run on Linux: keep Unix line endings (a Windows CR breaks shell scripts).
+infra/** text eol=lf
+*.sh text eol=lf

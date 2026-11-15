@@ -1,0 +1,22 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "aikhane-admin",
+  "main": "./worker/index.ts",
+  "compatibility_date": "2026-10-01",
+  "compatibility_flags": ["nodejs_compat"],
+  // The admin UI is a single-page app; /api/* always goes to the Worker.
+  "assets": {
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"],
+  },
+  "observability": { "enabled": true },
+  // The same bucket as the API Worker: deleting a user here deletes their attached files too.
+  "r2_buckets": [{ "binding": "FILES", "bucket_name": "aikhane-files" }],
+  // Production defaults. Local values come from .dev.vars.
+  // Secrets: DATABASE_URL (or HYPERDRIVE), ENCRYPTION_KEY, BETTER_AUTH_SECRET, BETTER_AUTH_URL, TRUSTED_ORIGINS.
+  // In production, also put this Worker's domain behind Cloudflare Access (Zero Trust).
+  "vars": {
+    "ENVIRONMENT": "production",
+    "AUTH_COOKIE_PREFIX": "ef-admin",
+  },
+}

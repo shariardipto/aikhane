@@ -1,0 +1,21 @@
+# Local development database. Production uses Neon (or Postgres on your VPS).
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: app
+      POSTGRES_PASSWORD: app
+      POSTGRES_DB: everythingfree
+    ports:
+      - "5544:5432" # 5544 on your machine, so it won't clash with another local Postgres
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U app -d everythingfree"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  db-data:

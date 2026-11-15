@@ -1,0 +1,119 @@
+import { betterAuth } from "better-auth";
+import { prismaAdapter } from "better-auth/adapters/prisma";
+import { APIError, createAuthMiddleware } from "better-auth/api";
+import { admin, anonymous, bearer, captcha, phoneNumber } from "better-auth/plugins";
+import type { PrismaClient } from "@repo/db";
+import { BRAND } from "@repo/shared";
+import { splitList, type AppBindings } from "./env.ts";
+import { createSmsSender } from "./sms.ts";
+
+/** Bangladeshi mobile numbers in E.164: +8801 followed by an operator digit (3-9) and 8 digits. */
+const BD_MOBILE = /^\+8801[3-9]\d{8}$/;
+
+/** Endpoints that need a Turnstile token when TURNSTILE_SECRET_KEY is set. */
+const CAPTCHA_ENDPOINTS = ["/sign-up/email", "/sign-in/email", "/request-password-reset", "/phone-number/send-otp", "/sign-in/anonymous"];
+
+/** New guest sessions allowed per IP per hour. Generous because mobile networks share IPs. */
+const GUEST_SESSIONS_PER_IP_PER_HOUR = 20;
+
+export function createAuth(env: AppBindings, prisma: PrismaClient) {
+  const sms = createSmsSender(env);
+  const turnstileSecret = env.TURNSTILE_SECRET_KEY;
+
+  return betterAuth({
+    appName: BRAND.name,
+    baseURL: env.BETTER_AUTH_URL,
+    basePath: "/api/auth",
+    secret: env.BETTER_AUTH_SECRET,
+    database: prismaAdapter(prisma, { provider: "postgresql" }),
+    trustedOrigins: splitList(env.TRUSTED_ORIGINS),
+    emailAndPassword: { enabled: true, minPasswordLength: 8 },
+    // "Continue with Google", on when both are set. Google has already verified the email. Google always shows
+    // its account chooser, so people with several Gmail accounts pick the right one.
+    socialProviders:
+      env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET
+        ? { google: { clientId: env.GOOGLE_CLIENT_ID, clientSecret: env.GOOGLE_CLIENT_SECRET, prompt: "select_account" } }
+        : {},
+    // A Google sign-in joins an existing account with the same email only if that account's email was verified.
+    // Emails typed at sign-up aren't verified, so someone who registered a victim's Gmail with a password can't
+    // take over the account when the real owner later uses Google (they get "account_not_linked" instead).
+    account: { accountLinking: { requireLocalEmailVerified: true } },
+    // Stored in the database so the limit holds across all Worker instances.
+    rateLimit: {
+      enabled: true,
+      storage: "database",
+      window: 60,
+      max: 30,
+      customRules: { "/sign-in/anonymous": { window: 3600, max: GUEST_SESSIONS_PER_IP_PER_HOUR } },
+    },
+    databaseHooks: {
+      session: {
+        create: {
+          // An account an admin switched off can't sign in (its sessions were ended when it was switched off).
+          before: async (session) => {
+            const user = await prisma.user.findUnique({ where: { id: session.userId }, select: { deactivatedAt: true } });
+            if (user?.deactivatedAt) {
+              throw new APIError("FORBIDDEN", {
+                message: "This account has been deactivated. Contact support to turn it back on.",
+                code: "ACCOUNT_DEACTIVATED",
+              });
+            }
+          },
+        },
+      },
+    },
+    hooks: {
+      // A verified phone is what limits free accounts to one per person. The phone plugin already stops
+      // "update profile" from setting a number without a code, but it lets a number be cleared, which
+      // would free it for a second account. Numbers only change through a code (verify with updatePhoneNumber).
+      before: createAuthMiddleware(async (ctx) => {
+        if (ctx.path === "/update-user" && ctx.body && typeof ctx.body === "object" && "phoneNumber" in ctx.body) {
+          throw new APIError("BAD_REQUEST", { message: "Your phone number can only be changed by verifying a new one." });
+        }
+      }),
+    },
+    advanced: {
+      // The admin panel sets its own prefix so its login cookie is separate from the chat app's.
+      cookiePrefix: env.AUTH_COOKIE_PREFIX ?? "better-auth",
+      ipAddress: { ipAddressHeaders: ["cf-connecting-ip", "x-forwarded-for"] },
+    },
+    plugins: [
+      admin({
+        // Shown when a banned account tries to sign in (a timed ban lifts itself when it runs out).
+        bannedUserMessage: "This account has been suspended for breaking our usage policy. If you think this is a mistake, contact support.",
+      }),
+      bearer(), // mobile, desktop and extensions send "Authorization: Bearer <token>"
+      // Guests chat without signing up (limited "guest" plan). When a guest signs up or
+      // signs in, their chats move to the real account and the guest account is deleted.
+      anonymous({
+        emailDomainName: "guest.aikhane.invalid",
+        generateName: () => "Guest",
+        onLinkAccount: async ({ anonymousUser, newUser }) => {
+          const from = anonymousUser.user.id;
+          const to = newUser.user.id;
+          // Guest chats are never stored, so only the usage records move to the new account.
+          await prisma.requestLog.updateMany({ where: { userId: from }, data: { userId: to } });
+        },
+      }),
+      phoneNumber({
+        otpLength: 6,
+        expiresIn: 300,
+        allowedAttempts: 3,
+        phoneNumberValidator: (value) => BD_MOBILE.test(value),
+        sendOTP: async ({ phoneNumber: to, code }) => {
+          await sms.send(to, `${BRAND.name} code: ${code}. Valid for 5 minutes. Never share it.`);
+        },
+      }),
+      // An empty endpoint list falls back to Better Auth's defaults, so when Turnstile
+      // isn't configured we point it at a path that never exists.
+      captcha({
+        provider: "cloudflare-turnstile",
+        secretKey: turnstileSecret ?? "not-configured",
+        endpoints: turnstileSecret ? CAPTCHA_ENDPOINTS : ["/__captcha-not-configured__"],
+      }),
+    ],
+  });
+}
+
+export type Auth = ReturnType<typeof createAuth>;
+export type AuthUser = Auth["$Infer"]["Session"]["user"];

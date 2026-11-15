@@ -1,0 +1,348 @@
+@import "@fontsource/instrument-serif/400.css";
+@import "@fontsource/instrument-serif/400-italic.css";
+@import "@fontsource-variable/hanken-grotesk";
+@import "@fontsource-variable/jetbrains-mono";
+@import "@fontsource/hind-siliguri/400.css";
+@import "@fontsource/hind-siliguri/500.css";
+@import "@fontsource/hind-siliguri/600.css";
+@import "@fontsource/tiro-bangla/400.css";
+@import "@fontsource/tiro-bangla/400-italic.css";
+@import "tailwindcss";
+
+/* Pixel Operator HB (CC0, see assets/fonts). Drawn on a 16px grid: use it at 16 / 32 / 48px only. */
+@font-face {
+  font-family: "Pixel Operator HB";
+  src: url("./assets/fonts/PixelOperatorHB.ttf") format("truetype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+/*
+ * AiKhane design tokens, after the Kismet style:
+ * bone paper + charcoal, one signal red used sparingly, sharp corners, hairlines.
+ */
+:root {
+  color-scheme: light;
+  --page: #e9e8e3; /* bone */
+  --surface: #f2f1ed;
+  --sunken: #dfded8;
+  --ink: #141414;
+  --ink-2: #4a4945;
+  --muted: #6b6a65;
+  --line: rgba(20, 20, 20, 0.16);
+  --line-strong: rgba(20, 20, 20, 0.85);
+  --red: #d23b2b;
+  --red-wash: rgba(210, 59, 43, 0.08);
+  --dot: rgba(20, 20, 20, 0.12);
+  --meter-empty: #d2d1ca;
+  --code-bg: #151515;
+  --code-ink: #e9e8e3;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme="light"])) {
+    color-scheme: dark;
+    --page: #151515;
+    --surface: #1d1d1c;
+    --sunken: #0f0f0f;
+    --ink: #ebeae5;
+    --ink-2: #b8b7b1;
+    --muted: #8f8e88;
+    --line: rgba(235, 234, 229, 0.14);
+    --line-strong: rgba(235, 234, 229, 0.8);
+    --red: #e2483a;
+    --red-wash: rgba(226, 72, 58, 0.1);
+    --dot: rgba(235, 234, 229, 0.1);
+    --meter-empty: #333331;
+    --code-bg: #0c0c0c;
+    --code-ink: #ebeae5;
+  }
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --page: #151515;
+  --surface: #1d1d1c;
+  --sunken: #0f0f0f;
+  --ink: #ebeae5;
+  --ink-2: #b8b7b1;
+  --muted: #8f8e88;
+  --line: rgba(235, 234, 229, 0.14);
+  --line-strong: rgba(235, 234, 229, 0.8);
+  --red: #e2483a;
+  --red-wash: rgba(226, 72, 58, 0.1);
+  --dot: rgba(235, 234, 229, 0.1);
+  --meter-empty: #333331;
+  --code-bg: #0c0c0c;
+  --code-ink: #ebeae5;
+}
+
+@theme inline {
+  --color-page: var(--page);
+  --color-surface: var(--surface);
+  --color-sunken: var(--sunken);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-red: var(--red);
+  --color-red-wash: var(--red-wash);
+  /* Latin first, then Bangla: the browser picks the right one per character. */
+  --font-sans: "Hanken Grotesk Variable", "Hind Siliguri", system-ui, sans-serif;
+  --font-serif: "Instrument Serif", "Tiro Bangla", Georgia, serif;
+  /* Pixel Operator HB for labels, buttons and big numbers; JetBrains Mono only for code. */
+  --font-pixel: "Pixel Operator HB", "Hind Siliguri", ui-monospace, monospace;
+  --font-mono: "JetBrains Mono Variable", ui-monospace, "Cascadia Code", Consolas, monospace;
+  --radius-none: 0;
+}
+
+html,
+body {
+  background: var(--page);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+html[lang="bn"] body {
+  /* Bangla reads better a touch larger. */
+  font-size: 1.03rem;
+}
+
+/* Tailwind 4 gives buttons the arrow cursor: everything clickable shows the hand (not when disabled). */
+@layer base {
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]),
+  summary,
+  label[for],
+  select:not(:disabled) {
+    cursor: pointer;
+  }
+}
+
+::selection {
+  background: var(--red);
+  color: #fff;
+}
+
+/* Labels: Pixel Operator HB at exactly 16px (its native grid) so every pixel lands on a screen pixel.
+   No fake bold and whole-pixel letter spacing keep it crisp. The Kismet "THE LAST 200 M" look. */
+.caps {
+  font-family: var(--font-pixel);
+  font-weight: 400;
+  font-synthesis: none;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  font-size: 16px;
+  line-height: 1;
+}
+.font-pixel {
+  font-weight: 400;
+  font-synthesis: none;
+}
+/* No ligatures: code must show "->" and "==" exactly as typed. */
+.caps,
+code,
+pre,
+.font-mono,
+.font-pixel {
+  font-variant-ligatures: none;
+  font-feature-settings:
+    "liga" 0,
+    "calt" 0;
+}
+
+/* বাংলা: Bangla glyphs come from Hind Siliguri; stay at 16px so any Latin text keeps the pixel grid. */
+html[lang="bn"] .caps {
+  letter-spacing: 0;
+  text-transform: none;
+  font-size: 16px;
+}
+
+/* Two-tone editorial headline: gray roman line + crisp italic line. */
+.headline {
+  font-family: var(--font-serif);
+  font-weight: 400;
+  line-height: 0.95;
+  letter-spacing: -0.01em;
+}
+.headline .soft {
+  color: var(--muted);
+}
+.headline em {
+  font-style: italic;
+  color: var(--ink);
+}
+
+/* Dot-matrix texture for empty space. */
+.dot-grid {
+  background-image: radial-gradient(var(--dot) 1px, transparent 1.2px);
+  background-size: 14px 14px;
+}
+
+/* Red block cursor while the AI is typing. */
+.typing-cursor {
+  display: inline-block;
+  width: 0.55em;
+  height: 1em;
+  margin-left: 2px;
+  vertical-align: -0.12em;
+  background: var(--red);
+  animation: blink 1s steps(1) infinite;
+}
+@keyframes blink {
+  50% {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .typing-cursor {
+    animation: none;
+  }
+}
+
+/* Markdown answers */
+/* A message opened from Search chats, marked for a moment. */
+[data-message-id] {
+  outline: 2px solid transparent;
+  outline-offset: 10px;
+  transition: outline-color 0.6s;
+}
+[data-message-id].ak-found {
+  outline-color: color-mix(in oklab, var(--red) 70%, transparent);
+}
+
+/* Math in replies (KaTeX): wide formulas scroll sideways instead of widening the page. */
+.prose-ak .katex-display {
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 0.25rem 0;
+}
+
+.prose-ak {
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+.prose-ak > * + * {
+  margin-top: 0.8em;
+}
+.prose-ak h1,
+.prose-ak h2,
+.prose-ak h3 {
+  font-family: var(--font-serif);
+  font-weight: 400;
+  line-height: 1.1;
+  margin-top: 1.2em;
+}
+.prose-ak h1 {
+  font-size: 1.9em;
+}
+.prose-ak h2 {
+  font-size: 1.55em;
+}
+.prose-ak h3 {
+  font-size: 1.3em;
+}
+.prose-ak ul,
+.prose-ak ol {
+  padding-left: 1.3em;
+}
+.prose-ak ul {
+  list-style: square;
+}
+.prose-ak ol {
+  list-style: decimal;
+}
+.prose-ak li + li {
+  margin-top: 0.3em;
+}
+.prose-ak li::marker {
+  color: var(--red);
+}
+.prose-ak a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.prose-ak blockquote {
+  border-left: 2px solid var(--red);
+  padding-left: 1em;
+  color: var(--ink-2);
+}
+.prose-ak :not(pre) > code {
+  font-family: var(--font-mono);
+  font-size: 0.88em;
+  background: var(--sunken);
+  padding: 0.1em 0.35em;
+}
+.prose-ak table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.92em;
+}
+.prose-ak th,
+.prose-ak td {
+  border: 1px solid var(--line);
+  padding: 0.45em 0.7em;
+  text-align: left;
+}
+.prose-ak th {
+  font-family: var(--font-pixel);
+  font-weight: 400;
+  text-transform: uppercase;
+  font-size: 16px;
+  letter-spacing: 1px;
+  color: var(--ink-2);
+}
+.prose-ak hr {
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+
+/* Code highlighting (highlight.js classes), tuned to the palette. */
+.hljs {
+  color: var(--code-ink);
+}
+.hljs-comment,
+.hljs-quote {
+  color: #7d7c76;
+  font-style: italic;
+}
+.hljs-keyword,
+.hljs-selector-tag,
+.hljs-built_in,
+.hljs-type {
+  color: #ff8a7a;
+}
+.hljs-string,
+.hljs-attr,
+.hljs-symbol,
+.hljs-bullet {
+  color: #cfd7a6;
+}
+.hljs-number,
+.hljs-literal {
+  color: #f2c879;
+}
+.hljs-title,
+.hljs-function,
+.hljs-section {
+  color: #9fc3ff;
+}
+.hljs-variable,
+.hljs-template-variable,
+.hljs-name,
+.hljs-tag {
+  color: #e9e8e3;
+}
+.hljs-meta {
+  color: #b8b7b1;
+}
+
+/* Section links on the home page glide instead of jumping (skipped for people who prefer less motion). */
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
+}

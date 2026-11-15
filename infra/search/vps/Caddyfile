@@ -1,0 +1,12 @@
+# HTTPS for the search server, and only AiKhane gets in: requests must carry its secret key in the
+# X-AiKhane-Key header. Everything else gets a plain 404 (it doesn't even say a search server is here).
+# No access log: Caddy stays quiet.
+{$SEARCH_HOST} {
+	@aikhane header X-AiKhane-Key {$SEARCH_KEY}
+	handle @aikhane {
+		reverse_proxy searxng:8080
+	}
+	handle {
+		respond "Not found" 404
+	}
+}

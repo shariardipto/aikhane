@@ -1,0 +1,13 @@
+# Copy to .dev.vars (or run `pnpm env:init` at the repo root, which generates secrets for you).
+ENVIRONMENT=development
+DATABASE_URL=postgresql://app:app@localhost:5544/everythingfree
+ENCRYPTION_KEY=<32 random bytes, base64. Must match the root .env>
+BETTER_AUTH_SECRET=<random string>
+BETTER_AUTH_URL=http://localhost:8787
+TRUSTED_ORIGINS=http://localhost:3000,http://localhost:5173
+REQUIRE_PHONE_VERIFICATION=false
+SMS_PROVIDER=console
+# SMS_HTTP_URL=https://your-bd-sms-gateway/api?key=XXX&to={to}&msg={message}
+# GOOGLE_CLIENT_ID=
+# GOOGLE_CLIENT_SECRET=
+# TURNSTILE_SECRET_KEY=

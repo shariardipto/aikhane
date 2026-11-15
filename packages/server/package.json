@@ -1,0 +1,24 @@
+{
+  "name": "@repo/server",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@repo/core": "workspace:*",
+    "@repo/db": "workspace:*",
+    "@repo/shared": "workspace:*",
+    "better-auth": "^1.7.19",
+    "docx": "9.15.1",
+    "fflate": "0.8.3",
+    "hono": "^4.13.17",
+    "marked": "18.1.2",
+    "unpdf": "1.9.1",
+    "write-excel-file": "4.1.1"
+  }
+}

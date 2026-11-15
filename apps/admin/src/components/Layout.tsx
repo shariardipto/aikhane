@@ -1,0 +1,182 @@
+import { useQuery } from "@tanstack/react-query";
+import {
+  Boxes,
+  History,
+  KeyRound,
+  Landmark,
+  LayoutDashboard,
+  LifeBuoy,
+  LogOut,
+  Menu,
+  Monitor,
+  Moon,
+  ScrollText,
+  Sparkles,
+  Sun,
+  Tags,
+  Users,
+  Wallet,
+  X,
+} from "lucide-react";
+import { useEffect, useState, type ReactNode } from "react";
+import { NavLink, useLocation } from "react-router";
+import { BRAND } from "@repo/shared";
+import type { AdminMe } from "../../shared/types.ts";
+import { api, queryClient } from "../lib/api.ts";
+import { cx } from "./ui.tsx";
+
+const NAV = [
+  { to: "/", label: "Dashboard", icon: LayoutDashboard, end: true, badge: "alerts" as const },
+  { to: "/providers", label: "Providers & keys", icon: KeyRound },
+  { to: "/models", label: "Models", icon: Boxes },
+  { to: "/plans", label: "Plans", icon: Tags },
+  { to: "/users", label: "Users", icon: Users },
+  { to: "/payments", label: "Payments", icon: Wallet, badge: "payments" as const, end: true },
+  { to: "/payments/setup", label: "Payment setup", icon: Landmark },
+  { to: "/tools", label: "Chat tools", icon: Sparkles },
+  { to: "/support", label: "Support", icon: LifeBuoy, badge: "support" as const },
+  { to: "/logs", label: "Request logs", icon: ScrollText },
+  { to: "/audit", label: "Audit log", icon: History },
+];
+
+type Theme = "system" | "light" | "dark";
+function useTheme(): [Theme, () => void] {
+  const [theme, setTheme] = useState<Theme>(() => {
+    try {
+      const t = localStorage.getItem("admin-theme");
+      return t === "light" || t === "dark" ? t : "system";
+    } catch {
+      return "system";
+    }
+  });
+  useEffect(() => {
+    if (theme === "system") delete document.documentElement.dataset.theme;
+    else document.documentElement.dataset.theme = theme;
+    try {
+      localStorage.setItem("admin-theme", theme);
+    } catch {
+      // private mode: theme just won't be remembered
+    }
+  }, [theme]);
+  const next = () => setTheme((t) => (t === "system" ? "light" : t === "light" ? "dark" : "system"));
+  return [theme, next];
+}
+
+export function Layout({ me, children }: { me: AdminMe; children: ReactNode }) {
+  const [theme, nextTheme] = useTheme();
+  const [open, setOpen] = useState(false);
+  const location = useLocation();
+  useEffect(() => setOpen(false), [location.pathname]);
+
+  const pending = useQuery({
+    queryKey: ["payments", "pending-count"],
+    queryFn: () => api<{ counts: Record<string, number> }>("/api/admin/payments?status=PENDING"),
+    refetchInterval: 60_000,
+  });
+  const pendingCount = pending.data?.counts.PENDING ?? 0;
+  // Open alerts nobody has marked as seen (info-only alerts don't count).
+  const alerts = useQuery({
+    queryKey: ["analytics", "alert-count"],
+    queryFn: () => api<{ critical: number; warning: number }>("/api/admin/analytics/alerts/count"),
+    refetchInterval: 60_000,
+  });
+  const alertCount = (alerts.data?.critical ?? 0) + (alerts.data?.warning ?? 0);
+  // Contact-form messages nobody has closed yet.
+  const support = useQuery({
+    queryKey: ["support", "open-count"],
+    queryFn: () => api<{ counts: Record<string, number> }>("/api/admin/support/messages?status=OPEN"),
+    refetchInterval: 60_000,
+  });
+  const openSupport = support.data?.counts.OPEN ?? 0;
+
+  const signOut = async () => {
+    await fetch("/api/auth/sign-out", { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, body: "{}" });
+    queryClient.clear();
+    window.location.href = "/";
+  };
+
+  const ThemeIcon = theme === "light" ? Sun : theme === "dark" ? Moon : Monitor;
+
+  const sidebar = (
+    <nav className="flex h-full flex-col gap-1 p-3" aria-label="Admin sections">
+      <div className="mb-4 px-2 pt-1">
+        <div className="text-sm font-semibold text-ink">{BRAND.name}</div>
+        <div className="text-xs text-ink-2">Admin panel</div>
+      </div>
+      {NAV.map(({ to, label, icon: Icon, end, badge }) => (
+        <NavLink
+          key={to}
+          to={to}
+          end={end}
+          className={({ isActive }) =>
+            cx(
+              "flex items-center gap-2.5 rounded-md px-2.5 py-2 text-sm transition-colors",
+              isActive ? "bg-accent-wash font-medium text-ink" : "text-ink-2 hover:bg-surface-2 hover:text-ink",
+            )
+          }
+        >
+          <Icon className="size-4" aria-hidden />
+          <span className="flex-1">{label}</span>
+          {badge === "alerts" && alertCount > 0 && (
+            <span
+              className={cx("rounded-full px-1.5 text-xs font-semibold text-white tabular", alerts.data?.critical ? "bg-critical" : "bg-serious")}
+              aria-label={`${alertCount} unseen ${alerts.data?.critical ? "critical " : ""}alerts`}
+              title={`${alerts.data?.critical ?? 0} critical, ${alerts.data?.warning ?? 0} warning`}
+            >
+              {alertCount}
+            </span>
+          )}
+          {badge === "support" && openSupport > 0 && (
+            <span className="rounded-full bg-ink px-1.5 text-xs font-semibold text-page tabular" aria-label={`${openSupport} open`}>
+              {openSupport}
+            </span>
+          )}
+          {badge === "payments" && pendingCount > 0 && (
+            <span className="rounded-full bg-ink px-1.5 text-xs font-semibold text-page tabular" aria-label={`${pendingCount} pending`}>
+              {pendingCount}
+            </span>
+          )}
+        </NavLink>
+      ))}
+      <div className="mt-auto flex flex-col gap-1 border-t border-line pt-3">
+        <div className="truncate px-2.5 pb-1 text-xs text-ink-2" title={me.email}>
+          {me.email}
+        </div>
+        <button onClick={nextTheme} className="flex items-center gap-2.5 rounded-md px-2.5 py-2 text-sm text-ink-2 hover:bg-surface-2 hover:text-ink">
+          <ThemeIcon className="size-4" aria-hidden /> Theme: {theme}
+        </button>
+        <button onClick={signOut} className="flex items-center gap-2.5 rounded-md px-2.5 py-2 text-sm text-ink-2 hover:bg-surface-2 hover:text-ink">
+          <LogOut className="size-4" aria-hidden /> Sign out
+        </button>
+      </div>
+    </nav>
+  );
+
+  return (
+    <div className="min-h-dvh md:grid md:grid-cols-[232px_1fr]">
+      <aside className="sticky top-0 hidden h-dvh border-r border-line bg-surface md:block">{sidebar}</aside>
+
+      <div className="flex items-center justify-between border-b border-line bg-surface px-4 py-3 md:hidden">
+        <span className="text-sm font-semibold">{BRAND.name} admin</span>
+        <button onClick={() => setOpen(true)} aria-label="Open menu" className="text-ink-2">
+          <Menu className="size-5" />
+        </button>
+      </div>
+      {open && (
+        <div className="fixed inset-0 z-40 md:hidden">
+          <div className="absolute inset-0 bg-black/40" onClick={() => setOpen(false)} />
+          <aside className="absolute inset-y-0 left-0 w-64 bg-surface">
+            <button onClick={() => setOpen(false)} aria-label="Close menu" className="absolute top-3 right-3 text-ink-2">
+              <X className="size-5" />
+            </button>
+            {sidebar}
+          </aside>
+        </div>
+      )}
+
+      <main className="min-w-0 px-4 py-6 md:px-8 md:py-8">
+        <div className="mx-auto max-w-6xl">{children}</div>
+      </main>
+    </div>
+  );
+}

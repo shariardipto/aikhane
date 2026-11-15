@@ -1,0 +1,26 @@
+packages:
+  - "apps/*"
+  - "packages/*"
+allowBuilds:
+  '@prisma/engines': true
+  esbuild: true
+  prisma: true
+  workerd: true
+minimumReleaseAgeExclude:
+  - '@better-auth/core@1.7.19'
+  - '@better-auth/drizzle-adapter@1.7.19'
+  - '@better-auth/kysely-adapter@1.7.19'
+  - '@better-auth/memory-adapter@1.7.19'
+  - '@better-auth/mongo-adapter@1.7.19'
+  - '@better-auth/prisma-adapter@1.7.19'
+  - '@better-auth/telemetry@1.7.19'
+  - '@cloudflare/workerd-darwin-64@1.20261110.1'
+  - '@cloudflare/workerd-darwin-arm64@1.20261110.1'
+  - '@cloudflare/workerd-linux-64@1.20261110.1'
+  - '@cloudflare/workerd-linux-arm64@1.20261110.1'
+  - '@cloudflare/workerd-windows-64@1.20261110.1'
+  - better-auth@1.7.19
+  - miniflare@5.20261110.0-beta
+  - workerd@1.20261110.1
+  - wrangler@4.160.0
+  - lucide-react@1.71.0

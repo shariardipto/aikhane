@@ -1,0 +1,31 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "aikhane-api",
+  "main": "src/worker.ts",
+  "compatibility_date": "2026-10-01",
+  // nodejs_compat: needed by pg, Prisma and Better Auth.
+  // enable_request_signal: lets us stop the upstream call when the user closes the chat.
+  "compatibility_flags": ["nodejs_compat", "enable_request_signal"],
+  // Run the Worker close to the services it calls instead of close to the user.
+  // Helps with providers that refuse some regions (e.g. Gemini).
+  "placement": { "mode": "smart" },
+  "observability": { "enabled": true },
+  // Every 5 minutes: health check, analytics summaries, alerts.
+  // Daily at 03:30 Bangladesh time (21:30 UTC): idle guests, expired files, log retention, exchange rate.
+  "triggers": { "crons": ["*/5 * * * *", "30 21 * * *"] },
+  // Files people attach to messages. Locally wrangler simulates the bucket. In production create it and
+  // add the lifecycle rule that deletes files after 15 days:
+  //   wrangler r2 bucket create aikhane-files
+  //   wrangler r2 bucket lifecycle add aikhane-files expire-after-15-days --expire-days 15
+  "r2_buckets": [{ "binding": "FILES", "bucket_name": "aikhane-files" }],
+  // Production defaults. Local values come from .dev.vars (see .dev.vars.example).
+  // Secrets (DATABASE_URL, ENCRYPTION_KEY, BETTER_AUTH_SECRET, SMS_HTTP_URL, ...) are set with
+  // `wrangler secret put <NAME>`, never written here.
+  "vars": {
+    "ENVIRONMENT": "production",
+    "REQUIRE_PHONE_VERIFICATION": "true",
+    "SMS_PROVIDER": "http",
+  },
+  // Production database (Neon) through Hyperdrive connection pooling:
+  // "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "<your-hyperdrive-id>" }]
+}

@@ -1,0 +1,61 @@
+# SearXNG for AiKhane: a private server only AiKhane uses (the key check is in front of it), so the
+# public-instance protections are off and JSON answers are on. Everything not listed here keeps
+# SearXNG's defaults.
+use_default_settings: true
+
+general:
+  instance_name: "AiKhane search"
+  debug: false
+
+server:
+  # Replaced by the SEARXNG_SECRET environment variable.
+  secret_key: "set-by-SEARXNG_SECRET"
+  limiter: false
+  public_instance: false
+  image_proxy: false
+  method: "GET"
+
+search:
+  # Strict: AiKhane also drops adult sites from every result itself.
+  safe_search: 2
+  autocomplete: ""
+  default_lang: "auto"
+  formats:
+    - html
+    - json
+
+outgoing:
+  # AiKhane waits about 6 seconds for an answer, so each engine gets 3 (at most 4).
+  request_timeout: 3.0
+  max_request_timeout: 4.0
+  pool_connections: 50
+  pool_maxsize: 10
+
+# Engines that answer servers. Google's main engine and DuckDuckGo refuse data-centre addresses
+# (access denied, captcha), so they stay off: asking anyway only makes the server look like a bot.
+# Google results still come through "google cse" (on by default). Engines that refuse for a while are
+# skipped by SearXNG on its own; the others still answer.
+engines:
+  - name: google
+    disabled: true
+  - name: duckduckgo
+    disabled: true
+  - name: bing
+    disabled: false
+  - name: yahoo
+    disabled: false
+  - name: brave
+    disabled: false
+  - name: mojeek
+    disabled: false
+  - name: wikipedia
+    disabled: false
+  # Not needed for chat answers, and noisy in the logs without extra setup.
+  - name: openstreetmap
+    disabled: true
+  - name: wikidata
+    disabled: true
+  - name: torch
+    disabled: true
+  - name: ahmia
+    disabled: true
