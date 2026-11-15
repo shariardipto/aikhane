@@ -20,6 +20,9 @@ const files = {
   ".env": `# Used by Prisma and the scripts in packages/db. Never commit this file.
 DATABASE_URL=${DATABASE_URL}
 ENCRYPTION_KEY=${encryptionKey}
+# The default admin: "pnpm db:seed" creates this account (and prints its password once) while there's no admin yet.
+ADMIN_EMAIL=
+# ADMIN_NAME=
 `,
   "apps/api/.dev.vars": `# Local values for "pnpm dev". Never commit this file.
 ENVIRONMENT=development

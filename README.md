@@ -13,6 +13,7 @@ pool of LLM providers, fails over when one is busy, and enforces each plan's tok
 | `apps/api` | Public app API: [Hono](https://hono.dev) on Cloudflare Workers. Auth, chat streaming, conversations, usage |
 | `apps/web` | The chat app people use: React + Vite, Kismet-inspired design, English + বাংলা, light + dark |
 | `apps/admin` | Hidden admin panel: React UI + its own Worker API, one deployment on its own domain |
+| `apps/vscode` | The AiKhane extension for VS Code, Cursor, Windsurf and VSCodium: the Code workspace in the editor. See [VS Code extension](#vs-code-extension) |
 | `packages/core` | Router, key pools, failover, cooldowns, usage windows, encryption. Plain TypeScript, no runtime ties |
 | `packages/server` | Server code shared by the API and admin: auth, request setup, plans, usage, key store, audit log |
 | `packages/db` | Prisma schema, migrations, seed, and CLI scripts (`key:add`, `provider:models`, `admin:create`) |
@@ -27,8 +28,9 @@ pnpm install
 pnpm env:init        # creates .env and the .dev.vars files with fresh secrets
 pnpm db:up           # Postgres in Docker on localhost:5544
 pnpm db:migrate      # create the tables
-pnpm db:seed         # plans and the five empty categories (Fast, Smart, Expert, Guest, Vision)
-pnpm admin:create you@example.com    # prints a password for the admin panel
+# put your email in .env as ADMIN_EMAIL: that's the default admin
+pnpm db:seed         # plans, the five empty categories (Fast, Smart, Expert, Guest, Vision) and the default admin
+                     # (created while there's no admin yet; its password is printed once)
 
 # three terminals:
 pnpm dev             # chat API on http://localhost:8787
@@ -78,7 +80,9 @@ Pixel Operator HB (CC0, bundled in `apps/web/src/assets/fonts`) for labels at 16
 
 ## Admin panel
 
-Open http://localhost:5174 and sign in with the account from `pnpm admin:create`.
+Open http://localhost:5174 and sign in with the default admin (`ADMIN_EMAIL` and the password `pnpm db:seed` printed).
+More admins: `pnpm admin:create <email>` (prints a password), or turn on **Admin access** for a user in Users. Lost the
+password: `pnpm admin:create <email> --reset-password`.
 
 | Page | What you do there |
 |---|---|
@@ -370,6 +374,7 @@ pool of LLM providers, fails over when one is busy, and enforces each plan's tok
 | `apps/api` | Public app API: [Hono](https://hono.dev) on Cloudflare Workers. Auth, chat streaming, conversations, usage |
 | `apps/web` | The chat app people use: React + Vite, Kismet-inspired design, English + বাংলা, light + dark |
 | `apps/admin` | Hidden admin panel: React UI + its own Worker API, one deployment on its own domain |
+| `apps/vscode` | The AiKhane extension for VS Code, Cursor, Windsurf and VSCodium: the Code workspace in the editor. See [VS Code extension](#vs-code-extension) |
 | `packages/core` | Router, key pools, failover, cooldowns, usage windows, encryption. Plain TypeScript, no runtime ties |
 | `packages/server` | Server code shared by the API and admin: auth, request setup, plans, usage, key store, audit log |
 | `packages/db` | Prisma schema, migrations, seed, and CLI scripts (`key:add`, `provider:models`, `admin:create`) |
@@ -384,8 +389,9 @@ pnpm install
 pnpm env:init        # creates .env and the .dev.vars files with fresh secrets
 pnpm db:up           # Postgres in Docker on localhost:5544
 pnpm db:migrate      # create the tables
-pnpm db:seed         # plans and the five empty categories (Fast, Smart, Expert, Guest, Vision)
-pnpm admin:create you@example.com    # prints a password for the admin panel
+# put your email in .env as ADMIN_EMAIL: that's the default admin
+pnpm db:seed         # plans, the five empty categories (Fast, Smart, Expert, Guest, Vision) and the default admin
+                     # (created while there's no admin yet; its password is printed once)
 
 # three terminals:
 pnpm dev             # chat API on http://localhost:8787
@@ -433,7 +439,9 @@ Pixel Operator HB (CC0, bundled in `apps/web/src/assets/fonts`) for labels at 16
 
 ## Admin panel
 
-Open http://localhost:5174 and sign in with the account from `pnpm admin:create`.
+Open http://localhost:5174 and sign in with the default admin (`ADMIN_EMAIL` and the password `pnpm db:seed` printed).
+More admins: `pnpm admin:create <email>` (prints a password), or turn on **Admin access** for a user in Users. Lost the
+password: `pnpm admin:create <email> --reset-password`.
 
 | Page | What you do there |
 |---|---|
@@ -686,6 +694,66 @@ Guests are asked to sign up. While a tool isn't set up it's hidden from users (a
  when it
 looks like math. Prices like "$5 and $10" stay text (`apps/web/src/lib/math.ts`).
 
+## VS Code extension
+
+`apps/vscode` is AiKhane's Code workspace inside VS Code (and Cursor, Windsurf, VSCodium, VS Code Insiders): a
+panel in the activity bar, for every account including Free. It can't reach Chat, images, Settings or payments.
+
+**Connecting (like Figma's desktop sign-in).** No password is typed in the editor, and no token is ever in a link.
+
+1. **Sign in** in the panel opens `https://<site>/connect/vscode?state=…&challenge=…&editor=vscode` in the browser.
+   The extension keeps `state` and a PKCE `verifier` (48 random bytes); `challenge` is its SHA-256.
+2. The page signs the person in if needed (`?next=` brings them back, also through Google and phone checks),
+   shows **Connect to VS Code** with the account it's signed in as and, on **Open AiKhane in VS Code**, asks
+   `POST /api/connect/start` for a one-time code: 8 characters (`ABCD-1234`), 10 minutes, one use, kept as a hash in
+   Better Auth's `verification` table with the challenge.
+3. The browser opens `vscode://aikhane.aikhane/auth?code=…&state=…` (or `cursor://`, `windsurf://`…). The extension
+   checks `state` and sends `POST /api/connect/exchange` `{ code, verifier }`; the server checks the verifier against the
+   challenge and creates a session with `client: "vscode"`. A stolen code is useless without the verifier.
+4. If the browser can't open the editor, the page shows the code: **Have a code from the website? Enter it**.
+
+The token lives in VS Code's SecretStorage (the system keychain). The editor counts as one of the account's 3 devices
+("VS Code on Windows", from its user agent `AiKhane-VSCode/<version> (<OS>; <editor>)`). When it's signed out (the
+device limit, Sign out of all devices, Settings → Devices), the panel says why.
+
+**What an editor sign-in can reach** (`editorMayUse` in `packages/server/src/services/connect.ts`): `GET /api/me`,
+`/api/me/usage`, `/api/models` (the Code workspace's efforts only), `POST /api/chat` forced to `mode: "code"` (no
+Create image), Code conversations only (list, search, read, rename, delete), attachments, `/api/devices/notice`, and
+Better Auth's `get-session` and `sign-out`. Everything else answers `forbidden`: Chat conversations, preferences,
+billing, support, the device list, name, password, email, account deletion. The website can't be signed in with an
+editor's token, and `/api/connect/start` refuses one.
+
+**In the editor**
+
+| | |
+|---|---|
+| Panel | Plan and usage meters, Code chats (the same list as the website's Code workspace), model picker, Markdown replies |
+| Code blocks | **Copy**, **Insert** (at the cursor, replacing the selection), **Apply** (replaces the code the question was about; a diff first, then Apply / Discard) |
+| Right-click code | **Ask AiKhane about this** (the selection, with file name and lines) |
+| Right-click a file | **Explain this file with AiKhane** |
+| Light bulb on an error | **Fix with AiKhane** (the problem and 20 lines around it) |
+
+Only what the person picks is sent, capped at 24,000 characters. Secret files are never read: `.env` and
+`.env.*` (templates like `.env.example` are fine), `.dev.vars`, keys and certificates (`.pem`, `.key`, `.p12`,
+`.pfx`, `id_rsa`…), `credentials` / `secrets` files, `.npmrc`, `.netrc` (`isSecretFile` in `apps/vscode/src/message.ts`).
+
+**Run it locally.** Start the three dev servers, then:
+
+```bash
+pnpm dev:vscode      # builds the extension and opens a VS Code window running it
+                     # (AIKHANE_EDITOR=cursor pnpm dev:vscode for Cursor)
+pnpm --filter ./apps/vscode test   # PKCE, codes, the event stream reader, secret files, message building
+pnpm --filter ./apps/vscode typecheck
+```
+
+Run that way, the extension uses `http://localhost:5173`. Installed, it uses `https://aikhane.com`; the setting
+`aikhane.serverUrl` points it elsewhere (changing it signs the editor out). The first time the browser opens the
+editor, the editor asks whether to let the extension handle the link.
+
+The panel is a webview with a strict content policy (scripts by nonce only, no inline styles); replies go through
+`marked` and DOMPurify. The extension is `apps/vscode/src` (Node), the panel `apps/vscode/webview` (browser), both
+built by esbuild (`build.mjs`). Publishing to the Marketplace and Open VSX comes later.
+
 ## API
 
 | Method | Path | |
@@ -706,6 +774,9 @@ looks like math. Prices like "$5 and $10" stay text (`apps/web/src/lib/math.ts`)
 | `GET/PATCH/DELETE` | `/api/conversations/:id` | Read, rename, delete |
 | `GET` | `/api/billing/options` | Plans for sale and the payment methods you turned on (no login needed) |
 | `GET` | `/api/sign-in-options` | `{ google }`: whether "Continue with Google" is set up (no login needed; cached 5 minutes) |
+| `POST` | `/api/connect/start` | `{ state, challenge, editor }` from the website's `/connect/vscode` page (signed-in account; a verified phone when sign-up asks for one) → `{ code, url, expiresAt }`: a one-time code and the link that opens the editor. See [VS Code extension](#vs-code-extension) |
+| `POST` | `/api/connect/exchange` | `{ code, verifier }` from the extension (no login) → `{ token, user }`: an editor sign-in that only reaches the Code workspace |
+| `GET` | `/api/devices`, `/api/devices/notice` | The account's devices; why this device was signed out (once). `DELETE /api/devices/:id` signs one out |
 | `POST` | `/api/billing/payments` | `{ planId, method, transactionId, senderNumber? }` → waits in Payments for review |
 | `GET` | `/api/billing/payments` | The user's own payments and their status |
 
@@ -830,6 +901,9 @@ covered by `packages/core/test/identity.test.ts`.
    `BETTER_AUTH_URL`, `TRUSTED_ORIGINS`, `SMS_HTTP_URL`, `TURNSTILE_SECRET_KEY`, and for
    [Continue with Google](#continue-with-google) `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`.
 4. `pnpm --filter @repo/api deploy`
+5. The default admin: from your own computer (not CI, because it prints the password), run `pnpm db:seed` with
+   `DATABASE_URL` pointing at the live database and `ADMIN_EMAIL` set. It creates that admin only while the database
+   has none.
 
 ## Roadmap
 

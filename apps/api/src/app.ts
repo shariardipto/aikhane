@@ -1,11 +1,12 @@
 import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { secureHeaders } from "hono/secure-headers";
-import { ApiError, loadSession, requestScope, type AppEnv, splitList } from "@repo/server";
+import { ApiError, editorMayUse, isEditorSession, loadSession, requestScope, type AppEnv, splitList } from "@repo/server";
 import type { SignInOptions } from "@repo/shared";
 import { attachmentRoutes } from "./routes/attachments.ts";
 import { billingRoutes } from "./routes/billing.ts";
 import { chatRoutes } from "./routes/chat.ts";
+import { connectRoutes } from "./routes/connect.ts";
 import { conversationRoutes } from "./routes/conversations.ts";
 import { deviceRoutes } from "./routes/devices.ts";
 import { meRoutes } from "./routes/me.ts";
@@ -53,9 +54,24 @@ export function createApp() {
   });
 
   app.use("/api/*", requestScope);
-  app.on(["GET", "POST"], "/api/auth/*", (c) => c.var.auth.handler(c.req.raw));
+  app.on(["GET", "POST"], "/api/auth/*", async (c) => {
+    // A code editor's sign-in (a bearer token) can only check itself and sign out; account changes happen on the website.
+    const bearer = c.req.header("authorization")?.match(/^Bearer\s+([^.\s]+)/i)?.[1];
+    if (bearer && !["/api/auth/get-session", "/api/auth/sign-out"].includes(c.req.path)) {
+      const session = await c.var.prisma.session.findUnique({ where: { token: decodeURIComponent(bearer) }, select: { client: true } });
+      if (isEditorSession(session)) throw new ApiError(403, "forbidden", "Open AiKhane in your browser for this.");
+    }
+    return c.var.auth.handler(c.req.raw);
+  });
 
   app.use("/api/*", loadSession);
+  // A code editor's sign-in (VS Code, Cursor…) reaches only the Code workspace (connect.ts: editorMayUse).
+  app.use("/api/*", async (c, next) => {
+    if (isEditorSession(c.var.session) && !editorMayUse(c.req.method, c.req.path)) {
+      throw new ApiError(403, "forbidden", "This isn't available in VS Code. Open AiKhane in your browser for it.");
+    }
+    await next();
+  });
   app.route("/api/models", modelsRoutes);
   app.route("/api/me", meRoutes);
   app.route("/api/conversations", conversationRoutes);
@@ -64,6 +80,7 @@ export function createApp() {
   app.route("/api/billing", billingRoutes);
   app.route("/api/support", supportRoutes);
   app.route("/api/devices", deviceRoutes);
+  app.route("/api/connect", connectRoutes);
 
   app.notFound((c) => new ApiError(404, "not_found", "Not found.").toResponse(c));
   app.onError((err, c) => {

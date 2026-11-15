@@ -13,6 +13,8 @@ import { AuthPage, VerifyPhonePage } from "./pages/Auth.tsx";
 const Chat = lazy(() => import("./pages/Chat.tsx").then((m) => ({ default: m.Chat })));
 // The About page loads only when opened, so the chat (the home page) doesn't download it.
 const Home = lazy(() => import("./pages/Home.tsx").then((m) => ({ default: m.Home })));
+// "Connect to VS Code" (the AiKhane extension opens it): see pages/ConnectEditor.tsx.
+const ConnectEditor = lazy(() => import("./pages/ConnectEditor.tsx").then((m) => ({ default: m.ConnectEditor })));
 const Upgrade = lazy(() => import("./pages/Upgrade.tsx").then((m) => ({ default: m.Upgrade })));
 const Settings = lazy(() => import("./pages/Settings.tsx").then((m) => ({ default: m.Settings })));
 const Support = lazy(() => import("./pages/Support.tsx").then((m) => ({ default: m.Support })));
@@ -111,6 +113,7 @@ export function App() {
           <Route path="/signin" element={<AuthPage mode="signin" />} />
           <Route path="/signup" element={<AuthPage mode="signup" />} />
           <Route path="/verify-phone" element={<VerifyPhonePage />} />
+          <Route path="/connect/vscode" element={<ConnectEditor />} />
           <Route path="/incognito" element={<IncognitoPage />} />
           <Route path="/*" element={<Shell />} />
         </Routes>

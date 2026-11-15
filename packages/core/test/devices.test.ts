@@ -49,6 +49,8 @@ describe("describeDevice", () => {
       { browser: "Firefox", os: "Linux", kind: "computer" },
     ],
     ["our own app", "AiKhane/1.2.0 (Android)", { browser: "AiKhane app", os: "Android", kind: "app" }],
+    ["the VS Code extension", "AiKhane-VSCode/0.1.0 (Windows; VS Code)", { browser: "VS Code", os: "Windows", kind: "computer" }],
+    ["the extension in Cursor", "AiKhane-VSCode/0.1.0 (Mac; Cursor)", { browser: "Cursor", os: "Mac", kind: "computer" }],
     ["nothing", "", { browser: null, os: null, kind: "unknown" }],
     ["a script", "curl/8.4.0", { browser: null, os: null, kind: "unknown" }],
   ];

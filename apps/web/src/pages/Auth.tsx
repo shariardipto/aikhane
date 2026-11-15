@@ -7,6 +7,7 @@ import { Icon, PERSON, PixelArt } from "../components/pixel.tsx";
 import { Button, Field, Headline, Input, PasswordInput, useToast } from "../components/ui.tsx";
 import { authClient, toE164 } from "../lib/auth.ts";
 import { useI18n, type MessageKey } from "../lib/i18n.tsx";
+import { safeNext, withNext } from "../lib/next.ts";
 import { useSignInOptions } from "../lib/queries.ts";
 
 /** Google's "G", as Google's sign-in button guidelines ask for. */
@@ -95,6 +96,8 @@ export function AuthPage({ mode }: { mode: "signin" | "signup" }) {
   const [password, setPassword] = useState("");
   const [params, setParams] = useSearchParams();
   const oauthError = params.get("error");
+  // Where to go afterwards (e.g. back to "Connect to VS Code"); only a path on this site.
+  const next = safeNext(params.get("next"));
   const [error, setError] = useState<string | null>(oauthError ? t(GOOGLE_ERRORS[oauthError] ?? "googleFailed") : null);
   const [busy, setBusy] = useState(false);
   const [googleBusy, setGoogleBusy] = useState(false);
@@ -102,8 +105,8 @@ export function AuthPage({ mode }: { mode: "signin" | "signup" }) {
 
   // The error is shown once; take it out of the address so a reload doesn't show it again.
   useEffect(() => {
-    if (oauthError) setParams({}, { replace: true });
-  }, [oauthError, setParams]);
+    if (oauthError) setParams(next ? { next } : {}, { replace: true });
+  }, [oauthError, setParams, next]);
 
   // Off to Google; it comes back to the chat (new accounts first verify their phone, like an email sign-up).
   // Full addresses, because the sign-in callback is answered by the API, which may be on another port in development.
@@ -113,9 +116,9 @@ export function AuthPage({ mode }: { mode: "signin" | "signup" }) {
     const origin = window.location.origin;
     const res = await authClient.signIn.social({
       provider: "google",
-      callbackURL: `${origin}/`,
-      newUserCallbackURL: `${origin}/verify-phone?welcome=1`,
-      errorCallbackURL: `${origin}/${mode}`,
+      callbackURL: `${origin}${next ?? "/"}`,
+      newUserCallbackURL: `${origin}${withNext("/verify-phone?welcome=1", next)}`,
+      errorCallbackURL: `${origin}${withNext(`/${mode}`, next)}`,
     });
     // Couldn't even start (Google not set up on the server, too many tries): a plain message, in the reader's language.
     if (res.error) {
@@ -138,7 +141,7 @@ export function AuthPage({ mode }: { mode: "signin" | "signup" }) {
       return;
     }
     await qc.invalidateQueries();
-    navigate(mode === "signup" ? "/verify-phone?welcome=1" : "/", { replace: true });
+    navigate(mode === "signup" ? withNext("/verify-phone?welcome=1", next) : (next ?? "/"), { replace: true });
   };
 
   const signup = mode === "signup";
@@ -227,7 +230,7 @@ export function AuthPage({ mode }: { mode: "signin" | "signup" }) {
         </Link>
         <p className="text-center text-sm text-ink-2">
           {signup ? t("haveAccount") : t("newHere")}{" "}
-          <Link to={signup ? "/signin" : "/signup"} className="caps text-ink underline underline-offset-4 hover:text-red">
+          <Link to={withNext(signup ? "/signin" : "/signup", next)} className="caps text-ink underline underline-offset-4 hover:text-red">
             {signup ? t("signIn") : t("signUpFree")}
           </Link>
         </p>
@@ -239,6 +242,7 @@ export function AuthPage({ mode }: { mode: "signin" | "signup" }) {
 export function VerifyPhonePage() {
   const { t } = useI18n();
   const navigate = useNavigate();
+  const next = safeNext(useSearchParams()[0].get("next"));
   const qc = useQueryClient();
   const toast = useToast();
   const [local, setLocal] = useState("");
@@ -270,7 +274,7 @@ export function VerifyPhonePage() {
     if (res.error) return setError(res.error.message ?? t("genericError"));
     await qc.invalidateQueries();
     toast.show(t("phoneVerified"));
-    navigate("/", { replace: true });
+    navigate(next ?? "/", { replace: true });
   };
 
   return (

@@ -319,6 +319,18 @@ export interface ConversationSummary {
 }
 
 /** GET /api/conversations/search?q=: one row per matching chat, newest first. */
+/**
+ * The code editors the AiKhane extension runs in: their link scheme → their name. Connecting one opens
+ * <scheme>://aikhane.aikhane/auth, so only these schemes are ever opened.
+ */
+export const EDITOR_SCHEMES: Record<string, string> = {
+  vscode: "VS Code",
+  "vscode-insiders": "VS Code Insiders",
+  vscodium: "VSCodium",
+  cursor: "Cursor",
+  windsurf: "Windsurf",
+};
+
 /** How many devices an account can be signed in on at once. Signing in on one more signs out the least used. */
 export const DEVICE_LIMIT = 3;
 

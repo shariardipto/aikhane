@@ -79,6 +79,8 @@ model Session {
   deviceHash     String?
   /// Devices this sign-in pushed out (device limit), as JSON, shown once on this device, then cleared.
   notice         String?
+  /// Set for a code editor's sign-in ("vscode": VS Code, Cursor, Windsurf…): it can use only the Code workspace.
+  client         String?
 
   @@index([userId])
   @@map("session")

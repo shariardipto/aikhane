@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import { z } from "zod";
 import type { ChatMode, ChatSearchResult, ConversationMessage, ConversationSummary, WebSource } from "@repo/shared";
 import { searchQuery, searchSnippet } from "@repo/core";
-import { ApiError, needUser, textKey, type AppEnv } from "@repo/server";
+import { ApiError, isEditorSession, needUser, textKey, type AppEnv, type AppContext } from "@repo/server";
 import { toAttachmentInfo } from "./attachments.ts";
 
 const PAGE_SIZE = 30;
@@ -17,12 +17,15 @@ const noGuestHistory = () => new ApiError(404, "not_found", "Conversation not fo
 
 const modeOf = (m: "CHAT" | "CODE"): ChatMode => (m === "CODE" ? "code" : "chat");
 
+/** A code editor (VS Code, Cursor…) sees and changes Code chats only. */
+const editorOnly = (c: AppContext) => (isEditorSession(c.var.session) ? { mode: "CODE" as const } : {});
+
 /** GET /api/conversations?mode=chat|code&cursor=<id>: pinned first, then newest, 30 per page (Chat and Code list their own). */
 conversationRoutes.get("/", async (c) => {
   const user = needUser(c);
   if (user.isAnonymous) return c.json({ conversations: [] satisfies ConversationSummary[], nextCursor: null });
   const cursor = c.req.query("cursor");
-  const mode = c.req.query("mode") === "code" ? "CODE" : "CHAT";
+  const mode = isEditorSession(c.var.session) || c.req.query("mode") === "code" ? "CODE" : "CHAT";
   const rows = await c.var.prisma.conversation.findMany({
     where: { userId: user.id, archived: false, mode },
     orderBy: [{ pinnedAt: { sort: "desc", nulls: "last" } }, { updatedAt: "desc" }, { id: "desc" }],
@@ -57,13 +60,13 @@ conversationRoutes.get("/search", async (c) => {
   const chat = { id: true, title: true, mode: true, updatedAt: true } as const;
   const [byTitle, byMessage] = await Promise.all([
     prisma.conversation.findMany({
-      where: { userId: user.id, archived: false, title: { contains: like, mode: "insensitive" } },
+      where: { userId: user.id, archived: false, ...editorOnly(c), title: { contains: like, mode: "insensitive" } },
       orderBy: { updatedAt: "desc" },
       take: SEARCH_RESULTS,
       select: chat,
     }),
     prisma.message.findMany({
-      where: { content: { contains: like, mode: "insensitive" }, conversation: { userId: user.id, archived: false } },
+      where: { content: { contains: like, mode: "insensitive" }, conversation: { userId: user.id, archived: false, ...editorOnly(c) } },
       orderBy: { createdAt: "desc" },
       take: 200,
       select: { id: true, role: true, content: true, conversation: { select: chat } },
@@ -95,7 +98,7 @@ conversationRoutes.get("/:id", async (c) => {
   const user = needUser(c);
   if (user.isAnonymous) throw noGuestHistory();
   const conversation = await c.var.prisma.conversation.findFirst({
-    where: { id: c.req.param("id"), userId: user.id },
+    where: { id: c.req.param("id"), userId: user.id, ...editorOnly(c) },
     include: {
       messages: {
         orderBy: { createdAt: "asc" },
@@ -148,7 +151,10 @@ conversationRoutes.patch("/:id", async (c) => {
   const parsed = UpdateSchema.safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) throw new ApiError(400, "bad_request", "Title must be 1–120 characters.");
   const { title, pinned } = parsed.data;
-  const conversation = await c.var.prisma.conversation.findFirst({ where: { id: c.req.param("id"), userId: user.id }, select: { id: true, updatedAt: true } });
+  const conversation = await c.var.prisma.conversation.findFirst({
+    where: { id: c.req.param("id"), userId: user.id, ...editorOnly(c) },
+    select: { id: true, updatedAt: true },
+  });
   if (!conversation) throw new ApiError(404, "not_found", "Conversation not found.");
   await c.var.prisma.conversation.update({
     where: { id: conversation.id },
@@ -185,10 +191,10 @@ conversationRoutes.delete("/:id", async (c) => {
   const id = c.req.param("id");
   // Its files go right away, not after the retention period.
   const stored = await prisma.attachment.findMany({
-    where: { message: { conversationId: id, conversation: { userId: user.id } }, storageKey: { not: null } },
+    where: { message: { conversationId: id, conversation: { userId: user.id, ...editorOnly(c) } }, storageKey: { not: null } },
     select: { storageKey: true },
   });
-  const result = await prisma.conversation.deleteMany({ where: { id, userId: user.id } });
+  const result = await prisma.conversation.deleteMany({ where: { id, userId: user.id, ...editorOnly(c) } });
   if (result.count === 0) throw new ApiError(404, "not_found", "Conversation not found.");
   const keys = stored.flatMap((a) => [a.storageKey!, textKey(a.storageKey!)]);
   if (keys.length && c.env.FILES) await c.env.FILES.delete(keys).catch((err) => console.warn("conversations: couldn't delete files", err));

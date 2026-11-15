@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import type { ModelInfo, ModelsResponse } from "@repo/shared";
-import { type AppEnv, ensureCategoryModels, getActivePlan } from "@repo/server";
+import { type AppEnv, ensureCategoryModels, getActivePlan, isEditorSession } from "@repo/server";
 
 export const modelsRoutes = new Hono<AppEnv>();
 
@@ -16,7 +16,8 @@ modelsRoutes.get("/", async (c) => {
   const user = c.var.user;
   const isGuest = !user || Boolean(user.isAnonymous);
   const planId = (await getActivePlan(prisma, user?.id ?? null, new Date(), { isGuest })).plan.id;
-  const inCode = c.req.query("mode") === "code";
+  // A code editor (VS Code, Cursor…) always gets the Code workspace menu.
+  const inCode = isEditorSession(c.var.session) || c.req.query("mode") === "code";
 
   const live = { enabled: true, provider: { enabled: true } } as const;
   const [models, included, visionRoutes, guestPool, visionPool] = await Promise.all([

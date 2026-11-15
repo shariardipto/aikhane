@@ -1,0 +1,177 @@
+{
+  "name": "aikhane",
+  "displayName": "AiKhane",
+  "description": "AiKhane's Code workspace in your editor: ask about your code, fix errors and apply the changes.",
+  "version": "0.1.0",
+  "publisher": "aikhane",
+  "icon": "media/icon.png",
+  "galleryBanner": {
+    "color": "#151515",
+    "theme": "dark"
+  },
+  "private": true,
+  "license": "UNLICENSED",
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": [
+    "AI",
+    "Chat",
+    "Programming Languages"
+  ],
+  "keywords": [
+    "ai",
+    "code",
+    "bangla",
+    "assistant"
+  ],
+  "main": "./dist/extension.js",
+  "activationEvents": [
+    "onUri"
+  ],
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "aikhane",
+          "title": "AiKhane",
+          "icon": "media/activity.svg"
+        }
+      ]
+    },
+    "views": {
+      "aikhane": [
+        {
+          "type": "webview",
+          "id": "aikhane.panel",
+          "name": "Code"
+        }
+      ]
+    },
+    "commands": [
+      {
+        "command": "aikhane.signIn",
+        "title": "Sign in",
+        "category": "AiKhane"
+      },
+      {
+        "command": "aikhane.enterCode",
+        "title": "Enter a code",
+        "category": "AiKhane"
+      },
+      {
+        "command": "aikhane.signOut",
+        "title": "Sign out",
+        "category": "AiKhane"
+      },
+      {
+        "command": "aikhane.newChat",
+        "title": "New chat",
+        "category": "AiKhane",
+        "icon": "$(add)"
+      },
+      {
+        "command": "aikhane.history",
+        "title": "Chats",
+        "category": "AiKhane",
+        "icon": "$(history)"
+      },
+      {
+        "command": "aikhane.askSelection",
+        "title": "Ask AiKhane about this",
+        "category": "AiKhane"
+      },
+      {
+        "command": "aikhane.explainFile",
+        "title": "Explain this file with AiKhane",
+        "category": "AiKhane"
+      },
+      {
+        "command": "aikhane.fixProblem",
+        "title": "Fix this problem with AiKhane",
+        "category": "AiKhane"
+      },
+      {
+        "command": "aikhane.openWebsite",
+        "title": "Open AiKhane in the browser",
+        "category": "AiKhane"
+      }
+    ],
+    "menus": {
+      "view/title": [
+        {
+          "command": "aikhane.newChat",
+          "when": "view == aikhane.panel && aikhane.signedIn",
+          "group": "navigation@1"
+        },
+        {
+          "command": "aikhane.history",
+          "when": "view == aikhane.panel && aikhane.signedIn",
+          "group": "navigation@2"
+        },
+        {
+          "command": "aikhane.openWebsite",
+          "when": "view == aikhane.panel",
+          "group": "1_more@1"
+        },
+        {
+          "command": "aikhane.enterCode",
+          "when": "view == aikhane.panel && !aikhane.signedIn",
+          "group": "2_account@1"
+        },
+        {
+          "command": "aikhane.signOut",
+          "when": "view == aikhane.panel && aikhane.signedIn",
+          "group": "2_account@2"
+        }
+      ],
+      "editor/context": [
+        {
+          "command": "aikhane.askSelection",
+          "when": "editorHasSelection",
+          "group": "aikhane@1"
+        },
+        {
+          "command": "aikhane.explainFile",
+          "group": "aikhane@2"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "aikhane.signOut",
+          "when": "aikhane.signedIn"
+        },
+        {
+          "command": "aikhane.fixProblem",
+          "when": "false"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "AiKhane",
+      "properties": {
+        "aikhane.serverUrl": {
+          "type": "string",
+          "default": "https://aikhane.com",
+          "description": "The AiKhane address. Change it only for testing (for example http://localhost:5173)."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "dev": "node scripts/dev.mjs",
+    "watch": "node build.mjs --watch",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@types/node": "^24.10.0",
+    "@types/vscode": "~1.90.0",
+    "esbuild": "^0.28.2"
+  },
+  "dependencies": {
+    "dompurify": "^3.2.0",
+    "marked": "^15.0.0"
+  }
+}

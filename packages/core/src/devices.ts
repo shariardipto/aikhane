@@ -36,6 +36,9 @@ const SYSTEMS: Array<[RegExp, string]> = [
 export function describeDevice(userAgent: string | null | undefined): DeviceInfo {
   const ua = userAgent ?? "";
   if (!ua.trim()) return { browser: null, os: null, kind: "unknown" };
+  // Our code-editor extension: "AiKhane-VSCode/0.1.0 (Windows; Cursor)" → "Cursor" on Windows.
+  const editor = /AiKhane-VSCode\/[\d.]+\s*\(([^;)]+);\s*([^)]+)\)/.exec(ua);
+  if (editor) return { browser: editor[2]!.trim(), os: editor[1]!.trim(), kind: "computer" };
   // Our own apps say who they are.
   const app = /AiKhane\/[\d.]+(?:\s*\(([^;)]+))?/.exec(ua);
   if (app) return { browser: "AiKhane app", os: app[1]?.trim() || null, kind: "app" };

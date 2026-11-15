@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-4 -14 164 164" width="24" height="24">
+  <!-- The AiKhane mark: left eye and the cut are holes, right eye red. VS Code draws activity bar icons in one colour,
+       so in the bar the eye takes the bar's colour; media/icon.png (Extensions view) shows it red. -->
+  <path fill="#c5c5c5" fill-rule="evenodd" d="M0 0L52 30L104 0L130 15L156 0V90L130 105V135L104 120L78 135L0 90ZM104 30L130 45V75L78 105L52 90ZM26 45L52 60L26 75Z"/>
+  <path fill="#e2483a" d="M114 45V75L89 60Z"/>
+</svg>

@@ -87,6 +87,7 @@ import {
   runWebSearch,
   type SearchSourceId,
   type FileStore,
+  isEditorSession,
 } from "@repo/server";
 import { createImageReply } from "./image.ts";
 
@@ -202,6 +203,10 @@ chatRoutes.post("/", async (c) => {
   if (!model?.enabled || (model.menu === "HIDDEN" && !isCodeEffort)) throw new ApiError(404, "model_not_found", "That model isn't available.");
   if (isCodeEffort && !inCode) throw new ApiError(400, "bad_request", "The Code effort works only in the Code workspace.");
   if (incognito && inCode) throw new ApiError(400, "bad_request", "Incognito chats are only in Chat.");
+  // A code editor (VS Code, Cursor…) signs in for the Code workspace only: no Chat, no images.
+  if (isEditorSession(c.var.session) && (!inCode || tool === "image")) {
+    throw new ApiError(403, "forbidden", "Only the Code workspace works in VS Code. Open AiKhane in your browser for Chat and images.");
+  }
 
   // Which plan includes it is checked here, on the server: a direct API call can't skip it.
   const { plan } = await getActivePlan(prisma, user.id, now, { isGuest });

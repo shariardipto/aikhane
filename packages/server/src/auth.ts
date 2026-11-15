@@ -103,6 +103,8 @@ export function createAuth(env: AppBindings, prisma: PrismaClient) {
         lastActiveAt: { type: "date", required: false, input: false },
         deviceHash: { type: "string", required: false, input: false },
         notice: { type: "string", required: false, input: false, returned: false },
+        // "vscode" for a code editor's sign-in (connect.ts): it can use only the Code workspace.
+        client: { type: "string", required: false, input: false },
       },
     },
     hooks: {

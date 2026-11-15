@@ -11,6 +11,7 @@
     "dev": "pnpm --filter @repo/api dev",
     "dev:admin": "pnpm --filter @repo/admin dev",
     "dev:web": "pnpm --filter @repo/web dev",
+    "dev:vscode": "pnpm --filter ./apps/vscode dev",
     "db:up": "docker compose up -d db",
     "db:down": "docker compose down",
     "db:migrate": "pnpm --filter @repo/db migrate",

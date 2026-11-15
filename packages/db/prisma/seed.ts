@@ -4,10 +4,12 @@
  * discovered from the providers' own lists, and you assign them to categories yourself.
  *
  * Re-running is safe: existing rows are never overwritten, so changes you make later
- * (in the admin panel or Prisma Studio) are kept.
+ * (in the admin panel or Prisma Studio) are kept. It also makes the default admin (ADMIN_EMAIL in .env) while
+ * there's no admin yet.
  *
  *   pnpm db:seed
  */
+import { isEmail, makeAdmin } from "../scripts/admin.ts";
 import { loadRootEnv } from "../scripts/env.ts";
 import { CATEGORY_MODELS, createPrisma, type Prisma } from "../src/node.ts";
 
@@ -66,6 +68,41 @@ async function main() {
 
   const [plans, categories] = await Promise.all([prisma.plan.count(), prisma.model.count({ where: { category: { not: null } } })]);
   console.log(`Seeded: ${plans} plans, ${categories} model categories (empty: connect providers and assign models in the admin panel).`);
+
+  await defaultAdmin();
+}
+
+/**
+ * The default admin: ADMIN_EMAIL (and optionally ADMIN_NAME) in .env, made only while there's no admin yet, so a new
+ * setup or server always gets one and re-running never touches existing admins. A new account gets a made-up
+ * password, printed once; an existing account with that email keeps its own password.
+ */
+async function defaultAdmin() {
+  const admins = await prisma.user.count({ where: { role: "admin" } });
+  const email = process.env.ADMIN_EMAIL?.trim().toLowerCase();
+  if (admins > 0) {
+    console.log(`Admin: already set up (${admins} admin account${admins === 1 ? "" : "s"}).`);
+    return;
+  }
+  if (!email) {
+    console.log("Admin: none yet. Set ADMIN_EMAIL in .env and run `pnpm db:seed` again, or run `pnpm admin:create <email>`.");
+    return;
+  }
+  if (!isEmail(email)) {
+    console.error(`Admin: ADMIN_EMAIL "${email}" isn't an email address.`);
+    process.exitCode = 1;
+    return;
+  }
+  const result = await makeAdmin(prisma, email, process.env.ADMIN_NAME);
+  if (result.created) {
+    console.log(
+      `Admin created (the default admin from ADMIN_EMAIL).\n  email:    ${email}\n  password: ${result.password}\nSave this password now; it won't be shown again.`,
+    );
+  } else {
+    console.log(
+      `Admin: ${email} already had an account and is now an admin. Sign in with its password, or run \`pnpm admin:create ${email} --reset-password\`.`,
+    );
+  }
 }
 
 main()
