@@ -8,10 +8,12 @@ import {
   deleteUserAccount,
   generatePassword,
   getActivePlan,
+  listDevices,
   loadWindows,
   usageInfo,
   normalizeBdPhone,
   setUserPassword,
+  signOutDevice,
   type AppEnv,
 } from "@repo/server";
 import { PAYMENT_METHODS, type AdminPasswordResult, type AdminUserDetail, type AdminUserRow, type PaymentMethod } from "../../shared/types.ts";
@@ -152,14 +154,14 @@ userRoutes.get("/:id", async (c) => {
   if (!user) throw new ApiError(404, "not_found", "User not found.");
 
   const { plan, subscription } = await getActivePlan(prisma, user.id, now, { isGuest: Boolean(user.isAnonymous) });
-  const [windows, subscriptions, payments, requests, conversations, accounts, sessions] = await Promise.all([
+  const [windows, subscriptions, payments, requests, conversations, accounts, devices] = await Promise.all([
     loadWindows(prisma, user.id),
     prisma.subscription.findMany({ where: { userId: user.id }, include: { plan: { select: { name: true } } }, orderBy: { startsAt: "desc" } }),
     prisma.payment.findMany({ where: { userId: user.id }, include: PAYMENT_INCLUDE, orderBy: { createdAt: "desc" }, take: 20 }),
     prisma.requestLog.findMany({ where: { userId: user.id }, orderBy: { createdAt: "desc" }, take: 20 }),
     prisma.conversation.count({ where: { userId: user.id } }),
     prisma.account.findMany({ where: { userId: user.id }, select: { providerId: true } }),
-    prisma.session.findMany({ where: { userId: user.id, expiresAt: { gt: now } }, select: { updatedAt: true }, orderBy: { updatedAt: "desc" } }),
+    listDevices(prisma, user.id, null, { withIp: true }, now),
   ]);
   const reviewers = await reviewerEmails(
     prisma,
@@ -178,8 +180,13 @@ userRoutes.get("/:id", async (c) => {
     account: {
       hasPassword: accounts.some((a) => a.providerId === "credential"),
       providers: accounts.map((a) => a.providerId).filter((id) => id !== "credential"),
-      sessions: sessions.length,
-      lastActiveAt: sessions[0]?.updatedAt.toISOString() ?? null,
+      sessions: devices.length,
+      lastActiveAt:
+        devices
+          .map((d) => d.lastActiveAt)
+          .sort()
+          .at(-1) ?? null,
+      devices,
     },
     plan: { id: plan.id, name: plan.name, endsAt: subscription?.endsAt.toISOString() ?? null },
     // The admin always sees token numbers, whatever the plan shows its users.
@@ -416,6 +423,14 @@ userRoutes.post("/:id/sign-out", async (c) => {
   const { count } = await prisma.session.deleteMany({ where: { userId: user.id } });
   await audit(prisma, admin.id, "user.sign_out", user.id, { sessions: count });
   return c.json({ ok: true, sessions: count });
+});
+
+/** POST /users/:id/devices/:sessionId/sign-out: signs one device out; it's told why when it comes back. */
+userRoutes.post("/:id/devices/:sessionId/sign-out", async (c) => {
+  const { prisma, admin, user } = await loadTarget(c, { self: "Sign yourself out from the menu instead." });
+  if (!(await signOutDevice(prisma, user.id, c.req.param("sessionId")))) throw new ApiError(404, "not_found", "That device isn't signed in.");
+  await audit(prisma, admin.id, "user.sign_out_device", user.id);
+  return c.json({ ok: true });
 });
 
 userRoutes.post("/:id/reset-usage", async (c) => {

@@ -9,6 +9,7 @@ import { checkSearchServers } from "../tools.ts";
 import { hourlyProviderSync } from "../model-sync.ts";
 import { cleanupGuests } from "../guests.ts";
 import { cleanupDeletedUsage } from "../deleted-usage.ts";
+import { cleanupSessionEnds } from "../devices.ts";
 import { evaluateAlerts } from "./alerts.ts";
 import { refreshExchangeRate } from "./fx.ts";
 import { recordHealthCheck } from "./health.ts";
@@ -67,11 +68,12 @@ export async function runScheduledJobs(
  * accounts' usage is kept 7 days at most (see deleted-usage.ts).
  */
 export async function cleanupAuthRecords(prisma: PrismaClient, now = new Date()) {
-  const [sessions, codes, rateLimits, deletedUsage] = await Promise.all([
+  const [sessions, codes, rateLimits, deletedUsage, signOutNotices] = await Promise.all([
     prisma.session.deleteMany({ where: { expiresAt: { lt: now } } }),
     prisma.verification.deleteMany({ where: { expiresAt: { lt: now } } }),
     prisma.rateLimit.deleteMany({ where: { lastRequest: { lt: BigInt(now.getTime() - 86_400_000) } } }),
     cleanupDeletedUsage(prisma, now),
+    cleanupSessionEnds(prisma, now),
   ]);
-  return { sessions: sessions.count, codes: codes.count, rateLimits: rateLimits.count, deletedUsage };
+  return { sessions: sessions.count, codes: codes.count, rateLimits: rateLimits.count, deletedUsage, signOutNotices };
 }

@@ -15,3 +15,4 @@ export * from "./coding.ts";
 export * from "./file-output.ts";
 export * from "./optimizer.ts";
 export * from "./search.ts";
+export * from "./devices.ts";

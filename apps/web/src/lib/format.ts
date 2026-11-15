@@ -21,6 +21,44 @@ export function fmtDate(iso: string, lang: Lang): string {
   return new Date(iso).toLocaleDateString(lang === "bn" ? "bn-BD" : "en-GB", { day: "numeric", month: "short", year: "numeric" });
 }
 
+/** "16 Nov 2026, 10:42", in the reader's language and time zone. */
+export function fmtDateTime(iso: string, lang: Lang): string {
+  return new Date(iso).toLocaleString(lang === "bn" ? "bn-BD" : "en-GB", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+}
+
+/** "5 minutes ago", "3 days ago", "now" (in Bangla too). */
+export function fmtAgo(iso: string, lang: Lang, now = Date.now()): string {
+  const s = Math.max(0, Math.round((now - Date.parse(iso)) / 1000));
+  const rtf = new Intl.RelativeTimeFormat(lang === "bn" ? "bn" : "en", { numeric: "auto" });
+  if (s < 60) return rtf.format(0, "second");
+  const steps: Array<[Intl.RelativeTimeFormatUnit, number]> = [
+    ["minute", 60],
+    ["hour", 3_600],
+    ["day", 86_400],
+    ["week", 604_800],
+    ["month", 2_592_000],
+    ["year", 31_536_000],
+  ];
+  let [unit, size] = steps[0]!;
+  for (const [u, sec] of steps) if (s >= sec) [unit, size] = [u, sec];
+  return rtf.format(-Math.floor(s / size), unit);
+}
+
+/** A country's name from its code, in the reader's language ("BD" → "Bangladesh" / "বাংলাদেশ"). */
+export function countryName(code: string, lang: Lang): string {
+  try {
+    return new Intl.DisplayNames([lang === "bn" ? "bn" : "en"], { type: "region" }).of(code) ?? code;
+  } catch {
+    return code;
+  }
+}
+
 /** Groups items by Today / Yesterday / Earlier using their updatedAt. */
 export function dayBucket(iso: string, now = new Date()): "today" | "yesterday" | "earlier" {
   const d = new Date(iso);

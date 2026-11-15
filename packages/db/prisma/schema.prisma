@@ -59,20 +59,44 @@ model User {
 }
 
 model Session {
-  id             String   @id
+  id             String    @id
   expiresAt      DateTime
-  token          String   @unique
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
+  token          String    @unique
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
   ipAddress      String?
   userAgent      String?
   userId         String
-  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   // admin plugin
   impersonatedBy String?
+  /// Where the device signed in, approximately (from Cloudflare, by IP): city name and country code ("BD").
+  city           String?
+  country        String?
+  /// Last API request from this device (updated at most every 10 minutes). Picks the device to sign out at the limit.
+  lastActiveAt   DateTime?
+  /// Keyed hash of the browser's own random id (X-AK-Device), so a device signed out remotely can be told why.
+  deviceHash     String?
+  /// Devices this sign-in pushed out (device limit), as JSON, shown once on this device, then cleared.
+  notice         String?
 
   @@index([userId])
   @@map("session")
+}
+
+/// Why a device was signed out by someone else (the device limit, or "Sign out" in Settings on another device),
+/// keyed by that device's hash, so it can say why when it comes back. Shown once; kept 30 days at most.
+model SessionEnd {
+  deviceHash String   @id
+  /// "device_limit" or "remote"
+  reason     String
+  /// The device that caused it, as JSON: { userAgent, city, country } (device limit only).
+  byDevice   String?
+  endedAt    DateTime @default(now())
+  expiresAt  DateTime
+
+  @@index([expiresAt])
+  @@map("session_end")
 }
 
 model Account {

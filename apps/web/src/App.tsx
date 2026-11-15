@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useState } from "react";
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router";
+import { DeviceNotices } from "./components/DeviceNotices.tsx";
 import { SearchChats } from "./components/SearchChats.tsx";
 import { Sidebar } from "./components/Sidebar.tsx";
 import { IconButton } from "./components/ui.tsx";
@@ -62,6 +63,7 @@ function Shell() {
         </div>
       )}
       <SearchChats open={searching} onClose={() => setSearching(false)} />
+      <DeviceNotices />
       <main className="min-w-0 flex-1">
         <Suspense fallback={null}>
           <Routes>

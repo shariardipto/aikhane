@@ -1,13 +1,36 @@
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, Monitor, Smartphone, Tablet } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router";
+import { DEVICE_LIMIT, type DeviceKind, type UserDevice } from "@repo/shared";
 import type { AdminUserDetail } from "../../shared/types.ts";
 import { PaymentStatusBadge, RequestStatusBadge } from "../components/badges.tsx";
 import { UserActions, type UserDialog } from "../components/UserActions.tsx";
 import { Button, Card, Empty, ErrorNote, PageHeader, Spinner, Status, Table, Tag, Td, Th, Toggle } from "../components/ui.tsx";
 import { api, useAction } from "../lib/api.ts";
 import { fmtBdt, fmtDate, fmtDateTime, fmtInt, fmtMs, fmtRelative, fmtUsage, fmtUsd, WINDOW_LABEL } from "../lib/format.ts";
+
+/** "Chrome on Windows", or whatever part is known. */
+function deviceName(d: UserDevice): string {
+  if (d.browser && d.os) return `${d.browser} on ${d.os}`;
+  return d.browser ?? d.os ?? "Unknown device";
+}
+
+/** "Dhaka, Bangladesh": approximate, from the network the device signed in from. */
+function devicePlace(d: UserDevice): string {
+  let country = d.country;
+  try {
+    if (d.country) country = new Intl.DisplayNames(["en"], { type: "region" }).of(d.country) ?? d.country;
+  } catch {
+    /* keep the code */
+  }
+  return [d.city, country].filter(Boolean).join(", ") || "Unknown";
+}
+
+function DeviceIcon({ kind }: { kind: DeviceKind }) {
+  const Icon = kind === "phone" || kind === "app" ? Smartphone : kind === "tablet" ? Tablet : Monitor;
+  return <Icon className="size-4 shrink-0 text-ink-2" aria-hidden />;
+}
 
 export function UserDetail() {
   const { id = "" } = useParams();
@@ -24,6 +47,10 @@ export function UserDetail() {
   const activate = useAction(() => api(`/api/admin/users/${id}/activate`, { body: {} }), { success: "Account reactivated", invalidate });
   const setRole = useAction((role: "admin" | "user") => api(`/api/admin/users/${id}/role`, { body: { role } }), { success: "Role updated", invalidate });
   const cancel = useAction((subId: string) => api(`/api/admin/subscriptions/${subId}/cancel`, { body: {} }), { success: "Pass cancelled", invalidate });
+  const signOutDevice = useAction((sessionId: string) => api(`/api/admin/users/${id}/devices/${sessionId}/sign-out`, { body: {} }), {
+    success: "Signed out of that device",
+    invalidate,
+  });
 
   if (q.isPending) return <Spinner />;
   if (q.error) return <ErrorNote error={q.error} />;
@@ -156,6 +183,62 @@ export function UserDetail() {
             {d.account.lastActiveAt && <span className="block text-xs text-ink-2">last active {fmtRelative(d.account.lastActiveAt)}</span>}
           </Fact>
         </dl>
+      </Card>
+
+      <Card
+        title="Devices"
+        padded={false}
+        className="mb-6"
+        actions={
+          <span className="text-sm text-ink-2">
+            {u.role === "admin" || u.isGuest ? "No device limit" : `${d.account.devices.length} of ${DEVICE_LIMIT} allowed`}
+          </span>
+        }
+      >
+        {d.account.devices.length === 0 ? (
+          <Empty>Not signed in on any device.</Empty>
+        ) : (
+          <Table>
+            <thead>
+              <tr>
+                <Th>Device</Th>
+                <Th>Location</Th>
+                <Th title="The address it signed in from">IP address</Th>
+                <Th>Signed in</Th>
+                <Th>Last active</Th>
+                <Th />
+              </tr>
+            </thead>
+            <tbody>
+              {d.account.devices.map((dev) => (
+                <tr key={dev.id}>
+                  <Td className="font-medium">
+                    <span className="flex items-center gap-2">
+                      <DeviceIcon kind={dev.kind} />
+                      {deviceName(dev)}
+                    </span>
+                  </Td>
+                  <Td className="text-ink-2">{devicePlace(dev)}</Td>
+                  <Td className="font-mono text-xs text-ink-2">{dev.ipAddress ?? "—"}</Td>
+                  <Td className="text-ink-2">{fmtDateTime(dev.signedInAt)}</Td>
+                  <Td className="text-ink-2">{fmtRelative(dev.lastActiveAt)}</Td>
+                  <Td className="text-right">
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() =>
+                        confirm(`Sign ${u.name} out of ${deviceName(dev)}? That device is told why the next time it opens AiKhane.`) &&
+                        signOutDevice.mutate(dev.id)
+                      }
+                    >
+                      Sign out
+                    </Button>
+                  </Td>
+                </tr>
+              ))}
+            </tbody>
+          </Table>
+        )}
       </Card>
 
       <Card

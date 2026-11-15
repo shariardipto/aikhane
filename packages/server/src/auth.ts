@@ -7,6 +7,7 @@ import { BRAND } from "@repo/shared";
 import { splitList, type AppBindings } from "./env.ts";
 import { deleteStoredFiles, storedFileKeys } from "./services/accounts.ts";
 import { carryOverUsage, rememberUsage } from "./services/deleted-usage.ts";
+import { enforceDeviceLimit, requestPlace } from "./services/devices.ts";
 import { createSmsSender } from "./sms.ts";
 
 /** Bangladeshi mobile numbers in E.164: +8801 followed by an operator digit (3-9) and 8 digits. */
@@ -76,7 +77,8 @@ export function createAuth(env: AppBindings, prisma: PrismaClient) {
       session: {
         create: {
           // An account an admin switched off can't sign in (its sessions were ended when it was switched off).
-          before: async (session) => {
+          // Each sign-in records roughly where it came from (see devices.ts).
+          before: async (session, ctx) => {
             const user = await prisma.user.findUnique({ where: { id: session.userId }, select: { deactivatedAt: true } });
             if (user?.deactivatedAt) {
               throw new APIError("FORBIDDEN", {
@@ -84,8 +86,23 @@ export function createAuth(env: AppBindings, prisma: PrismaClient) {
                 code: "ACCOUNT_DEACTIVATED",
               });
             }
+            return { data: { ...session, ...requestPlace(ctx?.request) } };
+          },
+          // Over the device limit: sign out the devices used least recently. Never stops the sign-in itself.
+          after: async (session) => {
+            await enforceDeviceLimit(prisma, session).catch((err) => console.error("devices: couldn't apply the device limit", err));
           },
         },
+      },
+    },
+    // Device details on each sign-in (devices.ts). Set by the server only, never by a request.
+    session: {
+      additionalFields: {
+        city: { type: "string", required: false, input: false },
+        country: { type: "string", required: false, input: false },
+        lastActiveAt: { type: "date", required: false, input: false },
+        deviceHash: { type: "string", required: false, input: false },
+        notice: { type: "string", required: false, input: false, returned: false },
       },
     },
     hooks: {
@@ -147,3 +164,4 @@ export function createAuth(env: AppBindings, prisma: PrismaClient) {
 
 export type Auth = ReturnType<typeof createAuth>;
 export type AuthUser = Auth["$Infer"]["Session"]["user"];
+export type AuthSession = Auth["$Infer"]["Session"]["session"];

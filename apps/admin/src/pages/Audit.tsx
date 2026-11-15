@@ -35,6 +35,7 @@ const ACTIONS: Record<string, string> = {
   "user.delete": "Deleted a user",
   "user.reset_usage": "Reset usage",
   "user.sign_out": "Signed a user out everywhere",
+  "user.sign_out_device": "Signed a user out of one device",
   "subscription.cancel": "Cancelled a pass",
   "plan.update": "Changed a plan",
   "payment.approve": "Approved a payment",

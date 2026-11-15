@@ -760,6 +760,17 @@ would vanish with the guest account.
   passes and payments keep only the user id, so reports and refunds still work, unlinked from the person. Admin
   accounts can't delete themselves this way. An active plan ends without a refund (the Refund Policy says so).
   Google-only accounts see no Change password form.
+- **Devices: 3 per account.** Each sign-in (a Better Auth session) records its approximate city and country
+  (Cloudflare's `request.cf`, in `session.create.before`) and, from the device's API requests, `lastActiveAt` (written
+  at most every 10 minutes). When a 4th device signs in (`session.create.after`), the device used least recently is
+  signed out. The new device is told which one (`signedOutDevices` in `GET /api/me`, once), and the signed-out device
+  is told why the next time it opens AiKhane. It finds out through its own random id: localStorage `ak-device`, sent as
+  `X-AK-Device` and kept only as a keyed hash; `GET /api/devices/notice`, once. Guests, admins and "sign in as"
+  sessions don't count. Settings → Account → **Devices** lists them (device, place, signed in, last active) and signs
+  any other one out (`GET /api/devices`, `DELETE /api/devices/:id`); Admin → Users → a user → **Devices** shows the
+  same plus IP addresses and signs one out (`POST /api/admin/users/:id/devices/:sessionId/sign-out`, audited).
+  Code: `packages/server/src/services/devices.ts`, `packages/core/src/devices.ts` (browser and system from the user
+  agent). The limit is `DEVICE_LIMIT` in `@repo/shared`.
 - **Deleting doesn't reset the limits.** The person can sign up again straight away (same email, Google or phone)
   and starts with an empty account, but the usage windows carry on: just before an account with a verified phone is
   deleted, its 5-hour and weekly usage is saved in `deleted_usage` under a keyed hash of the number

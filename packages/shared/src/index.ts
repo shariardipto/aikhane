@@ -292,6 +292,8 @@ export interface MeResponse {
   preferences: UserPreferences;
   /** The "+" menu tools for this user today. */
   tools: Record<ChatTool, ToolStatus>;
+  /** Devices this sign-in signed out (the device limit), told once on this device. */
+  signedOutDevices?: SignedOutDevice[];
 }
 
 export interface ToolStatus {
@@ -317,6 +319,39 @@ export interface ConversationSummary {
 }
 
 /** GET /api/conversations/search?q=: one row per matching chat, newest first. */
+/** How many devices an account can be signed in on at once. Signing in on one more signs out the least used. */
+export const DEVICE_LIMIT = 3;
+
+export type DeviceKind = "phone" | "tablet" | "computer" | "app" | "unknown";
+
+/** A signed-in device (Settings → Account → Devices: GET /api/devices; Admin → Users). */
+export interface UserDevice {
+  id: string;
+  browser: string | null;
+  os: string | null;
+  kind: DeviceKind;
+  /** Approximate, from the network: a city name and a country code ("BD"). */
+  city: string | null;
+  country: string | null;
+  signedInAt: string;
+  lastActiveAt: string;
+  /** The device this list was asked for from. */
+  current: boolean;
+  /** Admin only. */
+  ipAddress?: string | null;
+}
+
+/** A device signed out to make room for this one (shown once, in GET /api/me). */
+export type SignedOutDevice = Pick<UserDevice, "browser" | "os" | "kind" | "city" | "country" | "lastActiveAt">;
+
+/** GET /api/devices/notice: why this device was signed out, told once. */
+export interface SessionNotice {
+  reason: "device_limit" | "remote";
+  /** The device that signed in (device limit only). */
+  by: Pick<UserDevice, "browser" | "os" | "kind" | "city" | "country"> | null;
+  at: string;
+}
+
 /** GET /api/sign-in-options: which sign-in buttons the server offers. */
 export interface SignInOptions {
   google: boolean;

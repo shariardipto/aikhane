@@ -7,6 +7,7 @@ import { attachmentRoutes } from "./routes/attachments.ts";
 import { billingRoutes } from "./routes/billing.ts";
 import { chatRoutes } from "./routes/chat.ts";
 import { conversationRoutes } from "./routes/conversations.ts";
+import { deviceRoutes } from "./routes/devices.ts";
 import { meRoutes } from "./routes/me.ts";
 import { supportRoutes } from "./routes/support.ts";
 import { modelsRoutes } from "./routes/models.ts";
@@ -25,7 +26,7 @@ export function createApp() {
     return cors({
       origin: (origin) => (allowed.includes(origin) ? origin : null),
       credentials: true,
-      allowHeaders: ["Content-Type", "Authorization"],
+      allowHeaders: ["Content-Type", "Authorization", "X-AK-Device"],
       allowMethods: ["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
       exposeHeaders: ["set-auth-token"], // bearer token for mobile/desktop/extension sign-in
       maxAge: 600,
@@ -62,6 +63,7 @@ export function createApp() {
   app.route("/api/attachments", attachmentRoutes);
   app.route("/api/billing", billingRoutes);
   app.route("/api/support", supportRoutes);
+  app.route("/api/devices", deviceRoutes);
 
   app.notFound((c) => new ApiError(404, "not_found", "Not found.").toResponse(c));
   app.onError((err, c) => {

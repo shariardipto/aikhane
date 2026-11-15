@@ -1,13 +1,14 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode, type RefObject } from "react";
 import { Link, Navigate, NavLink, useNavigate, useParams, useSearchParams } from "react-router";
-import type { Effort, MeResponse, UsageDetails } from "@repo/shared";
-import { PixelMeter } from "../components/pixel.tsx";
+import { DEVICE_LIMIT, type Effort, type MeResponse, type UsageDetails, type UserDevice } from "@repo/shared";
+import { Icon, PixelMeter } from "../components/pixel.tsx";
 import { Button, cx, Dialog, Field, Headline, Input, Label, PasswordInput, Price, Row, useToast } from "../components/ui.tsx";
 import { UsageMeter, fmtTokens } from "../components/UsageMeter.tsx";
 import { api } from "../lib/api.ts";
 import { authClient } from "../lib/auth.ts";
-import { fmtDate, fmtUntil } from "../lib/format.ts";
+import { DEVICE_ICON, deviceLabel, placeLabel } from "../lib/devices.ts";
+import { fmtAgo, fmtDate, fmtDateTime, fmtUntil } from "../lib/format.ts";
 import { useI18n, type Lang } from "../lib/i18n.tsx";
 import { useBillingOptions, useHasSession, useIsTopPlan, useMe, useModels, useSavePreferences, useSetLanguage, useUsageDetails } from "../lib/queries.ts";
 import { useTheme, type Theme } from "../lib/theme.ts";
@@ -313,6 +314,10 @@ function AccountTab({ me, deletingAccount }: { me: MeResponse; deletingAccount: 
             {t("changePassword")}
           </Button>
         </form>
+      </Section>
+
+      <Section title={t("devices")}>
+        <DeviceList />
         <Button variant="outline" className="self-start" loading={busy === "everywhere"} onClick={signOutEverywhere}>
           {t("signOutEverywhere")}
         </Button>
@@ -350,6 +355,58 @@ function AccountTab({ me, deletingAccount }: { me: MeResponse; deletingAccount: 
       </Section>
       {deleting && <DeleteAccountDialog me={me} hasPassword={hasPassword} deletingAccount={deletingAccount} onClose={() => setDeleting(false)} />}
     </div>
+  );
+}
+
+/**
+ * The account's signed-in devices (up to DEVICE_LIMIT): what each is, roughly where it signed in, when, and when it
+ * was last active. Any other device can be signed out from here; it's told why the next time it opens AiKhane.
+ */
+function DeviceList() {
+  const { t, lang } = useI18n();
+  const qc = useQueryClient();
+  const toast = useToast();
+  const devices = useQuery({ queryKey: ["devices"], queryFn: () => api<{ devices: UserDevice[] }>("/api/devices").then((r) => r.devices) });
+  const signOut = useMutation({
+    mutationFn: (d: UserDevice) => api(`/api/devices/${d.id}`, { method: "DELETE" }),
+    onSuccess: (_, d) => {
+      toast.show(t("deviceSignedOut", { device: deviceLabel(d, t) }));
+      void qc.invalidateQueries({ queryKey: ["devices"] });
+    },
+    onError: (e) => toast.show((e as Error).message, "red"),
+  });
+
+  return (
+    <>
+      <p className="text-sm text-ink-2">{t("devicesNote", { n: DEVICE_LIMIT.toLocaleString(lang === "bn" ? "bn-BD" : "en") })}</p>
+      <ul className="border-t border-line">
+        {(devices.data ?? []).map((d) => (
+          <li key={d.id} className="flex items-center gap-3 border-b border-line py-3">
+            <Icon name={DEVICE_ICON[d.kind]} size={3} className="shrink-0 text-ink-2" />
+            <div className="flex min-w-0 flex-1 flex-col gap-1">
+              <span className="flex flex-wrap items-center gap-2 text-ink">
+                {deviceLabel(d, t)}
+                {d.current && <span className="caps border border-red px-1.5 py-0.5 text-red">{t("thisDevice")}</span>}
+              </span>
+              <span className="text-sm text-ink-2">
+                {placeLabel(d, lang, t)} · {t("signedInOn", { date: fmtDateTime(d.signedInAt, lang) })} ·{" "}
+                {d.current ? t("activeNow") : t("lastActive", { time: fmtAgo(d.lastActiveAt, lang) })}
+              </span>
+            </div>
+            {!d.current && (
+              <Button
+                variant="outline"
+                className="shrink-0"
+                loading={signOut.isPending && signOut.variables?.id === d.id}
+                onClick={() => confirm(t("signOutDeviceConfirm", { device: deviceLabel(d, t) })) && signOut.mutate(d)}
+              >
+                {t("signOut")}
+              </Button>
+            )}
+          </li>
+        ))}
+      </ul>
+    </>
   );
 }
 

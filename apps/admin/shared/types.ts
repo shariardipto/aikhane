@@ -1,5 +1,5 @@
 /** Response shapes shared by the admin Worker (worker/) and the admin UI (src/). */
-import type { UsageWindowInfo } from "@repo/shared";
+import type { UsageWindowInfo, UserDevice } from "@repo/shared";
 
 export type KeyStatus = "ACTIVE" | "DISABLED" | "INVALID";
 /** What the admin sees: ACTIVE splits into "active" and "resting" (on cooldown). */
@@ -466,6 +466,8 @@ export interface AdminUserDetail {
     /** Devices signed in right now. */
     sessions: number;
     lastActiveAt: string | null;
+    /** Each signed-in device: what it is, roughly where, its IP, when it signed in and was last active. */
+    devices: UserDevice[];
   };
   plan: { id: string; name: string; endsAt: string | null };
   usage: UsageWindowInfo[];

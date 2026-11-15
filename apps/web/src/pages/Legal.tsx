@@ -155,6 +155,10 @@ const TERMS: LegalDoc = {
             "We may ask you to verify a Bangladeshi mobile number with a one-time code before you can use some features.",
             "Each person may have only one free account. Don't create extra accounts to get around usage limits.",
             "Accounts are personal. Don't share, sell or transfer yours.",
+            <>
+              You can be signed in on <B>up to 3 devices at once</B>. Signing in on another device signs out the one you've used least recently, and that device
+              is told why. You can see your devices and sign any of them out in Settings → Account → Devices.
+            </>,
           ]}
         />
       ),
@@ -362,7 +366,9 @@ const PRIVACY: LegalDoc = {
               address.
             </>,
             <>
-              <B>Device and connection:</B> for signed-in sessions, your IP address and browser details, to keep your account secure.
+              <B>Devices:</B> for each device you're signed in on, its IP address, browser and operating system, roughly where it is (city and country, worked
+              out from your network, not GPS), when it signed in and when it was last active. We use this to keep your account secure and to apply the 3-device
+              limit, and you can see it in Settings → Account → Devices. Your browser also keeps a random code so we can tell it why it was signed out.
             </>,
             <>
               <B>Payments:</B> the plan, amount, payment method, transaction ID and, if asked, the number you paid from. We never receive your PIN, password or
@@ -461,6 +467,7 @@ const PRIVACY: LegalDoc = {
             "Incognito chats: never saved. Files attached to them are deleted as soon as the reply is done.",
             "Guest chats: never saved. The temporary guest account we use to apply guest limits is deleted after 30 days, unless it's still in use.",
             "One-time codes and expired sign-in sessions: deleted regularly.",
+            "Devices: kept while you're signed in on them, and deleted when that device signs out, is signed out, or its sign-in expires. A note saying why a device was signed out waits up to 30 days for that device, then is deleted.",
             <>
               <B>When you delete your account</B> (Settings → Account → Delete account), your account details, sign-ins, chats and files are deleted
               permanently, straight away. They can't be recovered, by you or by us. You can sign up again at any time, but nothing from the old account is

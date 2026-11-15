@@ -1,5 +1,6 @@
 import { QueryClient } from "@tanstack/react-query";
 import type { ApiErrorBody, ErrorCode } from "@repo/shared";
+import { deviceId } from "./devices.ts";
 
 /** An API error with the server's code and any extra fields (signupRequired, resetsAt, window…). */
 export class ApiError extends Error {
@@ -31,11 +32,13 @@ export function toApiError(status: number, body: unknown): ApiError {
 
 export async function api<T>(path: string, options: { method?: string; body?: unknown; signal?: AbortSignal } = {}): Promise<T> {
   const hasBody = options.body !== undefined;
+  // This browser's own id, so the API can tell it later why it was signed out (devices.ts).
+  const device = deviceId();
   let res: Response;
   try {
     res = await fetch(path, {
       method: options.method ?? (hasBody ? "POST" : "GET"),
-      headers: hasBody ? { "content-type": "application/json" } : undefined,
+      headers: { ...(hasBody ? { "content-type": "application/json" } : {}), ...(device ? { "X-AK-Device": device } : {}) },
       body: hasBody ? JSON.stringify(options.body) : undefined,
       credentials: "include",
       signal: options.signal,

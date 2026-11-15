@@ -19,3 +19,4 @@ export * from "./services/support.ts";
 export * from "./services/file-output.ts";
 export * from "./services/token-saver.ts";
 export * from "./services/deleted-usage.ts";
+export * from "./services/devices.ts";

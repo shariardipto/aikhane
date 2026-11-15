@@ -19,6 +19,7 @@ import {
   getToolsSettings,
   loadWindows,
   needUser,
+  takeSignedOutDevices,
   toolLimit,
   toolReady,
   toolUsedToday,
@@ -87,6 +88,11 @@ meRoutes.get("/", async (c) => {
     preferences: preferences ?? { language: null, defaultEffort: null },
     tools,
   };
+  // Devices this sign-in pushed out (the device limit): told once, on this device.
+  if (!isGuest && c.var.session) {
+    const signedOut = await takeSignedOutDevices(c.var.prisma, c.var.session.id);
+    if (signedOut) body.signedOutDevices = signedOut;
+  }
   return c.json(body);
 });
 
