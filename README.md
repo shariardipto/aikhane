@@ -753,6 +753,19 @@ would vanish with the guest account.
 - **Cross-site requests (CSRF).** Cookies are `SameSite=Lax`. On top of that, the API refuses any
   request that changes something and carries a cookie unless its `Origin` is in `TRUSTED_ORIGINS`
   (bearer-token apps send no cookie). The admin Worker only accepts its own origin.
+- **Deleting an account** is self-serve: Settings → Account → **Delete account** (`POST /api/auth/delete-user`,
+  Better Auth's `user.deleteUser`). A password account confirms with its password; a Google-only account needs a
+  sign-in from the last day (otherwise "Sign in with Google again" brings it back to finish). It's permanent: the
+  account, sign-ins, sessions, chats and messages go, and so do unsent files and the stored files. Request logs,
+  passes and payments keep only the user id, so reports and refunds still work, unlinked from the person. Admin
+  accounts can't delete themselves this way. An active plan ends without a refund (the Refund Policy says so).
+  Google-only accounts see no Change password form.
+- **Deleting doesn't reset the limits.** The person can sign up again straight away (same email, Google or phone)
+  and starts with an empty account, but the usage windows carry on: just before an account with a verified phone is
+  deleted, its 5-hour and weekly usage is saved in `deleted_usage` under a keyed hash of the number
+  (`BETTER_AUTH_SECRET`, never the number itself) for up to 7 days. When a new account verifies that number
+  (`callbackOnVerification`), it continues from that usage and the row is removed; the daily job removes expired
+  ones (`packages/server/src/services/deleted-usage.ts`). The Privacy Policy describes this.
 - **Google never takes over a password account.** A Google sign-in joins an existing account with the same email
   only if that account's email was verified (`accountLinking.requireLocalEmailVerified`); typed emails aren't.
 - **Phone numbers** change only by verifying a new one. "Update profile" can't set or clear a number, so one

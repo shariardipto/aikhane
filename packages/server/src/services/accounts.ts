@@ -57,21 +57,28 @@ export async function createUserWithPassword(
   return id;
 }
 
+/** A user's stored files (each file and the text read from it), to delete together with the account. */
+export async function storedFileKeys(prisma: PrismaClient, userId: string): Promise<string[]> {
+  const stored = await prisma.attachment.findMany({ where: { userId, storageKey: { not: null } }, select: { storageKey: true } });
+  return stored.flatMap((a) => [a.storageKey!, textKey(a.storageKey!)]);
+}
+
+/** Deletes stored files. The bucket's 15-day rule removes anything this misses. */
+export async function deleteStoredFiles(files: FileStore | undefined, keys: string[]): Promise<void> {
+  if (keys.length && files) await files.delete(keys).catch((err) => console.warn("accounts: couldn't delete stored files", err));
+}
+
 /**
  * Deletes an account: sign-ins, sessions, chats and attached files (stored files too, when the file
  * store is bound). Request logs, passes and payments refer to users by id only, so reports keep them.
  */
 export async function deleteUserAccount(prisma: PrismaClient, userId: string, files?: FileStore): Promise<{ files: number }> {
-  const stored = await prisma.attachment.findMany({ where: { userId, storageKey: { not: null } }, select: { storageKey: true } });
+  const keys = await storedFileKeys(prisma, userId);
   await prisma.$transaction([
     // Files not sent yet have no message to cascade from.
     prisma.attachment.deleteMany({ where: { userId } }),
     prisma.user.delete({ where: { id: userId } }), // sessions, accounts, usage windows, chats and their messages go with it
   ]);
-  const keys = stored.flatMap((a) => [a.storageKey!, textKey(a.storageKey!)]);
-  if (keys.length && files) {
-    // The bucket's 15-day rule removes anything this misses.
-    await files.delete(keys).catch((err) => console.warn("accounts: couldn't delete stored files", err));
-  }
-  return { files: stored.length };
+  await deleteStoredFiles(files, keys);
+  return { files: keys.length / 2 };
 }

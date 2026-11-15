@@ -8,6 +8,7 @@ import { attachmentLimits, cleanupAttachments, type FileStore } from "../attachm
 import { checkSearchServers } from "../tools.ts";
 import { hourlyProviderSync } from "../model-sync.ts";
 import { cleanupGuests } from "../guests.ts";
+import { cleanupDeletedUsage } from "../deleted-usage.ts";
 import { evaluateAlerts } from "./alerts.ts";
 import { refreshExchangeRate } from "./fx.ts";
 import { recordHealthCheck } from "./health.ts";
@@ -62,13 +63,15 @@ export async function runScheduledJobs(
 
 /**
  * Better Auth only removes an expired session or code when someone presents it, so the ones nobody
- * comes back with stay forever. Rate-limit rows idle for a day no longer limit anything.
+ * comes back with stay forever. Rate-limit rows idle for a day no longer limit anything. Deleted
+ * accounts' usage is kept 7 days at most (see deleted-usage.ts).
  */
 export async function cleanupAuthRecords(prisma: PrismaClient, now = new Date()) {
-  const [sessions, codes, rateLimits] = await Promise.all([
+  const [sessions, codes, rateLimits, deletedUsage] = await Promise.all([
     prisma.session.deleteMany({ where: { expiresAt: { lt: now } } }),
     prisma.verification.deleteMany({ where: { expiresAt: { lt: now } } }),
     prisma.rateLimit.deleteMany({ where: { lastRequest: { lt: BigInt(now.getTime() - 86_400_000) } } }),
+    cleanupDeletedUsage(prisma, now),
   ]);
-  return { sessions: sessions.count, codes: codes.count, rateLimits: rateLimits.count };
+  return { sessions: sessions.count, codes: codes.count, rateLimits: rateLimits.count, deletedUsage };
 }

@@ -272,9 +272,11 @@ const TERMS: LegalDoc = {
         <List
           items={[
             <>
-              You can stop using AiKhane at any time. To delete your account, contact us and we'll delete it as described in our{" "}
-              <DocLink to="/privacy">Privacy Policy</DocLink>.
+              You can stop using AiKhane at any time, and delete your account yourself in <B>Settings → Account → Delete account</B>. Deleting is permanent:
+              your account, chats and files are erased and can't be recovered. An active plan ends with it and isn't refunded (see our{" "}
+              <DocLink to="/refund">Refund Policy</DocLink>).
             </>,
+            "You can sign up again at any time, with the same email or phone number, but you start with an empty account. Deleting doesn't reset your usage limits: if you verify the same phone number within 7 days, your new account continues from the usage you had already used.",
             "We may suspend or close your account if you break these terms, if the law requires it, or to protect users or the Service. Where reasonable, we'll tell you why.",
           ]}
         />
@@ -331,7 +333,7 @@ const PRIVACY: LegalDoc = {
     "We collect only what we need to run AiKhane, and we never sell your information.",
     "To answer you, your messages are sent to our AI technology partners. Don't share sensitive details in chats.",
     "Guest and incognito chats aren't saved. Files and images are deleted after 15 days.",
-    "Delete any chat at any time, or contact us to delete your account.",
+    "Delete any chat at any time, or delete your whole account yourself in Settings. Deleting is permanent.",
   ],
   sections: [
     {
@@ -459,8 +461,13 @@ const PRIVACY: LegalDoc = {
             "Incognito chats: never saved. Files attached to them are deleted as soon as the reply is done.",
             "Guest chats: never saved. The temporary guest account we use to apply guest limits is deleted after 30 days, unless it's still in use.",
             "One-time codes and expired sign-in sessions: deleted regularly.",
-            "Usage and payment records: as long as needed for accounting, fraud prevention and legal requirements. If you delete your account, they're kept only under an internal ID, no longer linked to your name or email.",
-            "When you delete your account, we delete your account details, chats and files, except what the law requires us to keep.",
+            <>
+              <B>When you delete your account</B> (Settings → Account → Delete account), your account details, sign-ins, chats and files are deleted
+              permanently, straight away. They can't be recovered, by you or by us. You can sign up again at any time, but nothing from the old account is
+              restored.
+            </>,
+            "Usage limits after deleting: so that deleting an account can't reset free limits, we keep a scrambled (keyed hash) form of your verified phone number and how much of your usage limits you had used, for up to 7 days. It can't be turned back into your number and holds nothing else. If a new account verifies the same number in that time, it continues from that usage; then, or after 7 days, it's deleted.",
+            "Usage and payment records: kept for accounting, refunds, fraud prevention and legal requirements. After you delete your account, they're kept only under an internal ID, no longer linked to your name or email.",
           ]}
         />
       ),
@@ -480,12 +487,13 @@ const PRIVACY: LegalDoc = {
         <>
           <List
             items={[
-              "See your account details, plan and usage in Settings.",
+              "See and update your account details, and see your plan and usage, in Settings.",
               "Delete any of your chats in the app, or use an incognito chat when you don't want a chat saved.",
-              "Ask us for a copy of your information, to correct it, or to delete your account, by contacting us.",
+              "Delete your account yourself, at any time, in Settings → Account → Delete account. It's permanent.",
+              "Ask us for a copy of your information, or to correct it, by contacting us.",
             ]}
           />
-          <P>We reply to these requests within 30 days.</P>
+          <P>We reply to requests within 30 days.</P>
         </>
       ),
     },
@@ -530,9 +538,9 @@ const REFUND: LegalDoc = {
   ),
   summary: [
     "Payments are checked by hand and usually confirmed within 1 to 6 hours.",
-    "Paid twice, paid too much, or we couldn't start your plan? You get the money back.",
+    "Paid twice, paid too much, or we couldn't start your plan? You get the money back within 24 hours.",
     "Changed your mind? Full refund within 24 hours of your plan starting, if you've sent 5 messages or fewer.",
-    "Approved refunds go back to the wallet or bank you paid from within 7 working days.",
+    "Approved refunds go back to the wallet or bank you paid from within 3 working days.",
   ],
   sections: [
     {
@@ -596,6 +604,17 @@ const REFUND: LegalDoc = {
       title: "Usage allowances",
       body: (
         <P>The usage allowance included in a plan has no cash value and isn't refunded separately. Unused allowance doesn't carry over to the next pass.</P>
+      ),
+    },
+    {
+      title: "If you delete your account",
+      body: (
+        <List
+          items={[
+            "Deleting your account ends any active plan straight away, and the remaining days aren't refunded.",
+            "If a payment of yours is still waiting to be confirmed, contact us before deleting your account, so we can refund it or start your plan.",
+          ]}
+        />
       ),
     },
     {

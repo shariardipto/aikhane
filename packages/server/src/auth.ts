@@ -5,6 +5,8 @@ import { admin, anonymous, bearer, captcha, phoneNumber } from "better-auth/plug
 import type { PrismaClient } from "@repo/db";
 import { BRAND } from "@repo/shared";
 import { splitList, type AppBindings } from "./env.ts";
+import { deleteStoredFiles, storedFileKeys } from "./services/accounts.ts";
+import { carryOverUsage, rememberUsage } from "./services/deleted-usage.ts";
 import { createSmsSender } from "./sms.ts";
 
 /** Bangladeshi mobile numbers in E.164: +8801 followed by an operator digit (3-9) and 8 digits. */
@@ -19,6 +21,8 @@ const GUEST_SESSIONS_PER_IP_PER_HOUR = 20;
 export function createAuth(env: AppBindings, prisma: PrismaClient) {
   const sms = createSmsSender(env);
   const turnstileSecret = env.TURNSTILE_SECRET_KEY;
+  /** Stored files of an account being deleted, from before the delete to after it. */
+  const filesToDelete = new Map<string, string[]>();
 
   return betterAuth({
     appName: BRAND.name,
@@ -38,6 +42,28 @@ export function createAuth(env: AppBindings, prisma: PrismaClient) {
     // Emails typed at sign-up aren't verified, so someone who registered a victim's Gmail with a password can't
     // take over the account when the real owner later uses Google (they get "account_not_linked" instead).
     account: { accountLinking: { requireLocalEmailVerified: true } },
+    // People delete their own account in Settings (POST /api/auth/delete-user): with their password, or, for a
+    // Google account, from a sign-in in the last day. It's permanent: the account, sign-ins, chats (cascaded) and
+    // files go. Request logs, passes and payments refer to users by id only, so they stay, unlinked.
+    user: {
+      deleteUser: {
+        enabled: true,
+        beforeDelete: async (user) => {
+          if ((user as { role?: string | null }).role === "admin") {
+            throw new APIError("FORBIDDEN", { message: "Admin accounts can't be deleted here.", code: "ADMIN_ACCOUNT" });
+          }
+          filesToDelete.set(user.id, await storedFileKeys(prisma, user.id));
+          // Deleting doesn't reset the usage limits: a new account with the same phone continues from here.
+          await rememberUsage(prisma, user as { id: string; phoneNumber?: string | null; phoneNumberVerified?: boolean | null }, env.BETTER_AUTH_SECRET);
+        },
+        afterDelete: async (user) => {
+          // Unsent drafts have no message to cascade from; then the stored copies.
+          await prisma.attachment.deleteMany({ where: { userId: user.id } });
+          await deleteStoredFiles(env.FILES, filesToDelete.get(user.id) ?? []);
+          filesToDelete.delete(user.id);
+        },
+      },
+    },
     // Stored in the database so the limit holds across all Worker instances.
     rateLimit: {
       enabled: true,
@@ -102,6 +128,10 @@ export function createAuth(env: AppBindings, prisma: PrismaClient) {
         phoneNumberValidator: (value) => BD_MOBILE.test(value),
         sendOTP: async ({ phoneNumber: to, code }) => {
           await sms.send(to, `${BRAND.name} code: ${code}. Valid for 5 minutes. Never share it.`);
+        },
+        // A deleted account with this number left usage behind: this account continues from it (see deleted-usage.ts).
+        callbackOnVerification: async ({ phoneNumber: number, user }) => {
+          await carryOverUsage(prisma, user.id, number, env.BETTER_AUTH_SECRET);
         },
       }),
       // An empty endpoint list falls back to Better Auth's defaults, so when Turnstile

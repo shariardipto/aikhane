@@ -1,6 +1,6 @@
-import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
-import { Link, Navigate, NavLink, useNavigate, useParams } from "react-router";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode, type RefObject } from "react";
+import { Link, Navigate, NavLink, useNavigate, useParams, useSearchParams } from "react-router";
 import type { Effort, MeResponse, UsageDetails } from "@repo/shared";
 import { PixelMeter } from "../components/pixel.tsx";
 import { Button, cx, Dialog, Field, Headline, Input, Label, PasswordInput, Price, Row, useToast } from "../components/ui.tsx";
@@ -62,9 +62,11 @@ export function Settings({ onOpenMenu }: { onOpenMenu: () => void }) {
   const { hasSession } = useHasSession();
   const me = useMe();
   const isGuest = !hasSession || Boolean(me.data?.user.isGuest);
+  // Set while the account is being deleted: once it's gone, the visitor goes to the chat, not to Settings.
+  const deletingAccount = useRef(false);
   if (!TABS.includes(tab as Tab)) return <Navigate to="/settings" replace />;
   // Guests have no account to manage.
-  if (tab === "account" && isGuest && !me.isPending) return <Navigate to="/settings" replace />;
+  if (tab === "account" && isGuest && !me.isPending) return <Navigate to={deletingAccount.current ? "/" : "/settings"} replace />;
   const label: Record<Tab, string> = { general: t("general"), account: t("account"), usage: t("usage") };
 
   return (
@@ -86,7 +88,7 @@ export function Settings({ onOpenMenu }: { onOpenMenu: () => void }) {
           ))}
         </nav>
         {tab === "general" && <GeneralTab me={me.data} isGuest={isGuest} />}
-        {tab === "account" && me.data && <AccountTab me={me.data} />}
+        {tab === "account" && me.data && <AccountTab me={me.data} deletingAccount={deletingAccount} />}
         {tab === "usage" && <UsageTab enabled={hasSession} isGuest={isGuest} />}
       </div>
     </PageFrame>
@@ -178,7 +180,7 @@ function GeneralTab({ me, isGuest }: { me: MeResponse | undefined; isGuest: bool
 
 // ── Account: name, email, phone, password, sessions, chats ──
 
-function AccountTab({ me }: { me: MeResponse }) {
+function AccountTab({ me, deletingAccount }: { me: MeResponse; deletingAccount: RefObject<boolean> }) {
   const { t } = useI18n();
   const navigate = useNavigate();
   const qc = useQueryClient();
@@ -190,6 +192,23 @@ function AccountTab({ me }: { me: MeResponse }) {
   const [pw, setPw] = useState({ current: "", next: "" });
   const [savingPw, setSavingPw] = useState(false);
   const [busy, setBusy] = useState<"everywhere" | "chats" | null>(null);
+  // How this account signs in: a password ("credential") and/or Google. Google-only accounts have no password to
+  // change, and confirm deleting with a recent Google sign-in instead.
+  const methods = useQuery({
+    queryKey: ["sign-in-methods"],
+    queryFn: async () => {
+      const res = await authClient.listAccounts();
+      if (res.error) throw new Error(res.error.message ?? t("genericError"));
+      return res.data.map((a) => a.providerId);
+    },
+  });
+  const hasPassword = methods.data ? methods.data.includes("credential") : true;
+  // ?delete=1: back from signing in with Google again, to finish deleting the account.
+  const [params, setParams] = useSearchParams();
+  const [deleting, setDeleting] = useState(params.get("delete") === "1");
+  useEffect(() => {
+    if (params.get("delete")) setParams({}, { replace: true });
+  }, [params, setParams]);
 
   const leave = () => {
     qc.clear();
@@ -269,7 +288,8 @@ function AccountTab({ me }: { me: MeResponse }) {
       </Section>
 
       <Section title={t("security")}>
-        <form onSubmit={changePassword} className="flex flex-col gap-3">
+        {!hasPassword && <p className="text-sm text-ink-2">{t("googleNoPassword")}</p>}
+        <form onSubmit={changePassword} className={cx("flex flex-col gap-3", !hasPassword && "hidden")}>
           <Field label={t("currentPassword")}>
             <PasswordInput
               value={pw.current}
@@ -320,7 +340,114 @@ function AccountTab({ me }: { me: MeResponse }) {
       >
         {t("signOut")}
       </Button>
+
+      {/* Last, apart from everything else: deleting the account. */}
+      <Section title={t("deleteAccount")}>
+        <p className="text-sm text-ink-2">{t("deleteAccountBody")}</p>
+        <Button variant="outline" icon="trash" className="self-start hover:border-red hover:bg-red hover:text-white" onClick={() => setDeleting(true)}>
+          {t("deleteAccount")}
+        </Button>
+      </Section>
+      {deleting && <DeleteAccountDialog me={me} hasPassword={hasPassword} deletingAccount={deletingAccount} onClose={() => setDeleting(false)} />}
     </div>
+  );
+}
+
+/**
+ * Deleting the account for good. A password account confirms with its password; a Google account needs a sign-in
+ * from the last day, so after a longer while it signs in with Google again and comes back here (?delete=1).
+ * An active paid plan ends with the account and isn't refunded (the Refund Policy says so too).
+ */
+function DeleteAccountDialog({
+  me,
+  hasPassword,
+  deletingAccount,
+  onClose,
+}: {
+  me: MeResponse;
+  hasPassword: boolean;
+  deletingAccount: RefObject<boolean>;
+  onClose: () => void;
+}) {
+  const { t } = useI18n();
+  const navigate = useNavigate();
+  const qc = useQueryClient();
+  const toast = useToast();
+  const [password, setPassword] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [reauth, setReauth] = useState(false);
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    // Settings may notice the session is gone before this call returns; this tells it where to send the visitor.
+    deletingAccount.current = true;
+    const res = await authClient.deleteUser(hasPassword ? { password } : {});
+    if (res.error) {
+      deletingAccount.current = false;
+      setBusy(false);
+      if (res.error.code === "SESSION_EXPIRED") return setReauth(true);
+      return setError(res.error.code === "INVALID_PASSWORD" ? t("wrongPassword") : (res.error.message ?? t("genericError")));
+    }
+    // The account and its sessions are gone: leave Settings first (it would send a visitor elsewhere), then forget
+    // everything cached for the old account and start again as a visitor.
+    navigate("/", { replace: true });
+    qc.clear();
+    toast.show(t("accountDeleted"));
+  };
+  const googleAgain = () => {
+    const origin = window.location.origin;
+    void authClient.signIn.social({
+      provider: "google",
+      callbackURL: `${origin}/settings/account?delete=1`,
+      errorCallbackURL: `${origin}/settings/account`,
+    });
+  };
+
+  return (
+    <Dialog open onClose={onClose} title={t("deleteAccountTitle")}>
+      <form onSubmit={submit} className="flex flex-col gap-4">
+        <p className="text-sm text-ink-2">{t("deleteAccountBody")}</p>
+        <p className="text-sm text-ink-2">{t("deleteAccountAgain")}</p>
+        {me.plan.endsAt && <p className="border-l-2 border-red pl-3 text-sm text-ink">{t("deleteAccountPlan", { plan: me.plan.name })}</p>}
+        {hasPassword && (
+          <Field label={t("deleteAccountPassword")}>
+            <PasswordInput
+              required
+              autoFocus
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              autoComplete="current-password"
+              showLabel={t("showPassword")}
+              hideLabel={t("hidePassword")}
+            />
+          </Field>
+        )}
+        {reauth && (
+          <div className="flex flex-col gap-3 border border-line-strong p-3">
+            <p className="text-sm text-ink">{t("deleteAccountReauth")}</p>
+            <Button type="button" variant="outline" className="self-start" onClick={googleAgain}>
+              {t("signInAgainGoogle")}
+            </Button>
+          </div>
+        )}
+        {error && (
+          <p className="border border-red bg-red-wash px-3 py-2 text-sm text-red" role="alert">
+            {error}
+          </p>
+        )}
+        <div className="flex flex-wrap justify-end gap-2">
+          <Button type="button" variant="outline" onClick={onClose}>
+            {t("cancel")}
+          </Button>
+          <Button type="submit" variant="red" loading={busy} disabled={(hasPassword && !password) || reauth}>
+            {t("deleteAccountConfirm")}
+          </Button>
+        </div>
+      </form>
+    </Dialog>
   );
 }
 

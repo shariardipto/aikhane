@@ -458,6 +458,20 @@ model UsageWindow {
   @@map("usage_window")
 }
 
+/// What a deleted account had used of its usage limits, kept under a keyed hash of its verified phone number (never
+/// the number itself) until its weekly window would have reset. A new account that verifies the same number
+/// continues from it, so deleting an account can't reset the limits. Nothing else from the old account is kept.
+model DeletedUsage {
+  phoneHash String   @id
+  /// The 5-hour and weekly windows: [{ kind, startedAt, tokensUsed }].
+  windows   Json
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([expiresAt])
+  @@map("deleted_usage")
+}
+
 enum RequestStatus {
   OK
   ERROR
@@ -810,22 +824,22 @@ enum ConversationMode {
 }
 
 model Conversation {
-  id        String           @id @default(cuid())
-  userId    String
-  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
-  title     String
+  id           String           @id @default(cuid())
+  userId       String
+  user         User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title        String
   /// Chat or the Code workspace; each lists its own history.
-  mode      ConversationMode @default(CHAT)
-  modelId   String?
-  archived  Boolean          @default(false)
+  mode         ConversationMode @default(CHAT)
+  modelId      String?
+  archived     Boolean          @default(false)
   /// Pinned to the top of the sidebar (when); null = not pinned.
   pinnedAt     DateTime?
   /// The token saver's running summary of the older part of a long chat, and the time of the last message in it.
   summary      String?
   summaryUntil DateTime?
-  createdAt DateTime         @default(now())
-  updatedAt DateTime         @updatedAt
-  messages  Message[]
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+  messages     Message[]
 
   @@index([userId, updatedAt])
   @@index([userId, mode, updatedAt])
