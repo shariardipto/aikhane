@@ -1,9 +1,10 @@
 /** Header and footer for the public pages (home, legal). The chat app has its own sidebar instead. */
 import type { ReactNode } from "react";
 import { Link } from "react-router";
+import { CONTACT } from "../lib/contact.ts";
 import { fill, HOME_TEXT } from "../lib/home-text.ts";
 import { useI18n } from "../lib/i18n.tsx";
-import { useBillingOptions, useHasSession } from "../lib/queries.ts";
+import { useHasSession } from "../lib/queries.ts";
 import { Logo } from "./Logo.tsx";
 import { Icon } from "./pixel.tsx";
 import { cx, Label } from "./ui.tsx";
@@ -83,7 +84,6 @@ function FooterLinks({ title, links }: { title: string; links: Array<[string, st
 export function SiteFooter() {
   const { lang } = useI18n();
   const f = HOME_TEXT[lang].footer;
-  const contact = useBillingOptions().data?.supportContact;
   return (
     <footer className="border-t border-line-strong">
       {/* Phones: the brand on its own row, then Product and Legal side by side, then Contact. */}
@@ -114,7 +114,19 @@ export function SiteFooter() {
           <Label as="h2" className="text-ink">
             {f.contact}
           </Label>
-          <p className="text-sm break-words text-ink-2">{contact || f.contactFallback}</p>
+          <ul className="flex flex-col gap-2 text-sm text-ink-2">
+            <li>
+              <a href={`mailto:${CONTACT.email}`} className="break-all hover:text-red">
+                {CONTACT.email}
+              </a>
+            </li>
+            <li>
+              <a href={CONTACT.whatsappHref} target="_blank" rel="noopener noreferrer" className="hover:text-red">
+                {f.whatsapp}
+              </a>
+            </li>
+            <li>{CONTACT.address[lang]}</li>
+          </ul>
         </div>
       </div>
       <div className="border-t border-line">

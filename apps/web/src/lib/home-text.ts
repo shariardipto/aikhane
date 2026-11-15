@@ -94,7 +94,7 @@ const en = {
       },
       {
         title: "How do I pay?",
-        body: "Pick a plan, send the amount by bKash, Nagad, Rocket, bank transfer or Bangla QR, then enter your transaction ID. Your plan starts as soon as we confirm the payment.",
+        body: "Pick a plan, send the amount by bKash, Nagad, Rocket, bank transfer or Bangla QR, then enter your transaction ID. We check payments by hand, usually within 1 to 6 hours, and your plan starts as soon as yours is confirmed.",
       },
       { title: "Does my plan renew by itself?", body: "No. Every plan is a 30-day pass. When it ends, you're back on the free plan until you buy again." },
       { title: "Can AiKhane make mistakes?", body: "Yes. AI can be wrong, so check important information, especially about health, law or money." },
@@ -114,7 +114,7 @@ const en = {
     terms: "Terms of Service",
     privacy: "Privacy Policy",
     refund: "Refund Policy",
-    contactFallback: "Contact details coming soon.",
+    whatsapp: "Message us on WhatsApp",
     rights: "© {year} AiKhane. All rights reserved",
   },
 };
@@ -205,7 +205,7 @@ const bn: HomeText = {
       },
       {
         title: "পেমেন্ট করব কীভাবে?",
-        body: "একটা প্ল্যান বেছে নাও, বিকাশ, নগদ, রকেট, ব্যাংক ট্রান্সফার বা বাংলা কিউআর দিয়ে টাকা পাঠাও, তারপর ট্রানজেকশন আইডি দাও। পেমেন্ট মিলিয়ে দেখার পরই প্ল্যান চালু হয়ে যায়।",
+        body: "একটা প্ল্যান বেছে নাও, বিকাশ, নগদ, রকেট, ব্যাংক ট্রান্সফার বা বাংলা কিউআর দিয়ে টাকা পাঠাও, তারপর ট্রানজেকশন আইডি দাও। আমরা প্রতিটা পেমেন্ট হাতে মিলিয়ে দেখি, সাধারণত ১ থেকে ৬ ঘণ্টার মধ্যে। মিলে গেলেই প্ল্যান চালু হয়ে যায়।",
       },
       { title: "প্ল্যান কি নিজে থেকে রিনিউ হয়?", body: "না। প্রতিটা প্ল্যান ৩০ দিনের পাস। শেষ হলে আবার না কেনা পর্যন্ত তুমি ফ্রি প্ল্যানে ফিরে যাবে।" },
       { title: "AiKhane কি ভুল করতে পারে?", body: "হ্যাঁ। এআই ভুল করতে পারে, তাই জরুরি তথ্য, বিশেষ করে স্বাস্থ্য, আইন বা টাকাপয়সার বিষয়, যাচাই করে নিও।" },
@@ -225,7 +225,7 @@ const bn: HomeText = {
     terms: "ব্যবহারের শর্তাবলি",
     privacy: "প্রাইভেসি পলিসি",
     refund: "রিফান্ড পলিসি",
-    contactFallback: "যোগাযোগের তথ্য শিগগিরই আসছে।",
+    whatsapp: "হোয়াটসঅ্যাপে মেসেজ দাও",
     rights: "© {year} AiKhane. সর্বস্বত্ব সংরক্ষিত",
   },
 };

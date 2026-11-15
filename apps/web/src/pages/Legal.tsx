@@ -1,17 +1,19 @@
 /**
  * Terms of Service, Privacy Policy and Refund Policy.
- * Written to match what the app really does (data kept, limits, manual payments, guest cleanup).
+ * Written to match what the app really does (data kept, limits, manual payments, file and guest cleanup); update them
+ * when that changes. Never name AI models here: they are "AI technology partners".
  * English only; a short Bangla note points this out. Have a lawyer review before launch.
  */
 import { useEffect, type ReactNode } from "react";
 import { Link } from "react-router";
+import { Icon } from "../components/pixel.tsx";
 import { SiteFooter, SiteHeader } from "../components/Site.tsx";
 import { cx, Headline, Label } from "../components/ui.tsx";
+import { CONTACT } from "../lib/contact.ts";
 import { useI18n } from "../lib/i18n.tsx";
-import { useBillingOptions } from "../lib/queries.ts";
 import { useDocumentTitle } from "../lib/title.ts";
 
-const LEGAL_UPDATED = "15 November 2026";
+const LEGAL_UPDATED = "16 November 2026";
 
 type Slug = "terms" | "privacy" | "refund";
 
@@ -21,6 +23,8 @@ interface LegalDoc {
   soft: string;
   italic: string;
   intro: ReactNode;
+  /** The short version, shown in a box at the top. The full text is what applies. */
+  summary: ReactNode[];
   sections: Array<{ title: string; body: ReactNode }>;
 }
 
@@ -45,23 +49,58 @@ function List({ items }: { items: ReactNode[] }) {
 
 const B = ({ children }: { children: ReactNode }) => <strong className="font-semibold text-ink">{children}</strong>;
 
+const linkClass = "text-ink underline underline-offset-4 hover:text-red";
+
 function DocLink({ to, children }: { to: string; children: ReactNode }) {
   return (
-    <Link to={to} className="text-ink underline underline-offset-4 hover:text-red">
+    <Link to={to} className={linkClass}>
       {children}
     </Link>
   );
 }
 
-/** The support contact the admin sets in Payment setup; never made up. */
-function ContactLine() {
-  const contact = useBillingOptions().data?.supportContact;
-  return contact ? (
-    <P>
-      Questions about this policy? Contact us at <B>{contact}</B>.
-    </P>
-  ) : (
-    <P>Our contact details will be published here and in the site footer soon.</P>
+/** How long a manual payment check takes, said the same way everywhere. */
+const CONFIRMATION = (
+  <>
+    We check every payment by hand. <B>Confirmation usually takes 1 to 6 hours</B>, and your plan starts as soon as your payment is confirmed. If it hasn't been
+    confirmed after 6 hours, contact us with your transaction ID.
+  </>
+);
+
+/** Email, phone, WhatsApp and address, as a small card. */
+function ContactCard() {
+  // Email, WhatsApp and address side by side (one above the other on phones). The phone number isn't shown.
+  const rows: Array<[string, ReactNode]> = [
+    [
+      "Email",
+      <a href={`mailto:${CONTACT.email}`} className={cx(linkClass, "break-all")}>
+        {CONTACT.email}
+      </a>,
+    ],
+    [
+      "WhatsApp",
+      <a href={CONTACT.whatsappHref} target="_blank" rel="noopener noreferrer" className={linkClass}>
+        Message us
+      </a>,
+    ],
+    ["Address", CONTACT.address.en],
+  ];
+  return (
+    <>
+      <dl className="grid gap-px border border-line bg-line sm:grid-cols-3">
+        {rows.map(([label, value]) => (
+          <div key={label} className="flex flex-col gap-2 bg-page p-4 md:p-5">
+            <dt>
+              <Label className="text-muted">{label}</Label>
+            </dt>
+            <dd className="text-ink">{value}</dd>
+          </div>
+        ))}
+      </dl>
+      <P>
+        You can also write to us from <DocLink to="/support">Help</DocLink> in the app.
+      </P>
+    </>
   );
 }
 
@@ -74,23 +113,36 @@ const TERMS: LegalDoc = {
   italic: "Service.",
   intro: (
     <P>
-      These terms are the agreement between you and AiKhane (“AiKhane”, “we”, “us”) for using the AiKhane website and apps (the “Service”). By using the
-      Service, you agree to them. If you don't agree, please don't use AiKhane.
+      These terms are the agreement between you and AiKhane (“AiKhane”, “we”, “us”), based in Uttara, Dhaka, Bangladesh, for using the AiKhane website and apps
+      (the “Service”). By using the Service, you agree to these terms, our <DocLink to="/privacy">Privacy Policy</DocLink> and our{" "}
+      <DocLink to="/refund">Refund Policy</DocLink>. If you don't agree, please don't use AiKhane.
     </P>
   ),
+  summary: [
+    "Try AiKhane free, with or without an account. An account keeps your chats.",
+    "Use it lawfully and respectfully, with one free account per person.",
+    "AI replies can be wrong and aren't professional advice. Check anything important.",
+    "Paid plans are 30-day passes, confirmed by hand (usually within 1 to 6 hours), and never renew by themselves.",
+  ],
   sections: [
     {
-      title: "Using AiKhane",
+      title: "About AiKhane",
       body: (
-        <>
-          <P>AiKhane is an AI assistant that answers questions and helps with writing, learning, coding and planning.</P>
-          <List
-            items={[
-              "You must be at least 13 years old to use AiKhane. If you are under 18, you need a parent's or guardian's permission, including before buying a plan.",
-              "You can try AiKhane as a guest, without an account. Guest chats aren't saved: they stay only in your open browser tab and are gone when you reload or close it.",
-            ]}
-          />
-        </>
+        <P>
+          AiKhane is an AI assistant for writing, learning, coding, planning and everyday questions, in Bangla and English. Replies are generated using AI
+          technology from our partners.
+        </P>
+      ),
+    },
+    {
+      title: "Who can use AiKhane",
+      body: (
+        <List
+          items={[
+            "You must be at least 13 years old. If you are under 18, you need a parent's or guardian's permission, including before buying a plan.",
+            "You can try AiKhane as a guest, without an account. Guest chats aren't saved: they stay only in your open browser tab and are gone when you reload or close it.",
+          ]}
+        />
       ),
     },
     {
@@ -98,7 +150,8 @@ const TERMS: LegalDoc = {
       body: (
         <List
           items={[
-            "Give accurate information when you sign up, keep your password private, and tell us if you think someone else is using your account. You're responsible for activity on your account.",
+            "You can sign up with your email address and a password, or with Continue with Google.",
+            "Give accurate information, keep your password private, and tell us straight away if you think someone else is using your account. You're responsible for activity on your account.",
             "We may ask you to verify a Bangladeshi mobile number with a one-time code before you can use some features.",
             "Each person may have only one free account. Don't create extra accounts to get around usage limits.",
             "Accounts are personal. Don't share, sell or transfer yours.",
@@ -116,6 +169,7 @@ const TERMS: LegalDoc = {
               "break the laws of Bangladesh or any law that applies to you;",
               "create or share content that sexually exploits or endangers children;",
               "harass, threaten, defame or impersonate anyone, or promote violence or hatred;",
+              "create sexual, violent or hateful images, or images that show a real person in a false or harmful way;",
               "deceive people, commit fraud, or spread scams or spam;",
               "create malware, break into systems, or harm other people's devices or data;",
               "collect other people's personal information without their permission;",
@@ -124,7 +178,10 @@ const TERMS: LegalDoc = {
               "reverse engineer the Service or interfere with how it runs.",
             ]}
           />
-          <P>We may limit, suspend or close accounts that break these rules, and remove content where needed.</P>
+          <P>
+            Requests to create images are checked automatically. We may refuse requests, remove content, and limit, suspend or close accounts that break these
+            rules.
+          </P>
         </>
       ),
     },
@@ -145,24 +202,29 @@ const TERMS: LegalDoc = {
       ),
     },
     {
-      title: "Your content",
+      title: "Your content and files",
       body: (
         <List
           items={[
-            "You keep ownership of the messages you send. Subject to these terms and the law, you may use the replies you receive.",
+            "You keep ownership of the messages and files you send. Subject to these terms and the law, you may use the replies, images and files you receive.",
             "You allow us to store, process and transmit your content only as needed to run the Service: to generate replies, keep your chat history, apply limits, prevent abuse and meet legal duties.",
+            <>
+              Files you attach, images you create and files AiKhane makes for you are <B>deleted automatically after 15 days</B>. Download anything you want to
+              keep.
+            </>,
             "Don't submit content you don't have the right to share, and avoid putting sensitive information (passwords, bank details, health records) in chats.",
           ]}
         />
       ),
     },
     {
-      title: "Free use and limits",
+      title: "Usage limits",
       body: (
         <List
           items={[
-            "Free and paid plans have usage limits, such as how many messages you can send in a 12-hour, weekly or daily period. Longer chats and some modes use more of your limit. The app shows how much you've used.",
-            "To keep AiKhane fair and running, we may change limits, features and the technology behind the Service.",
+            "Every plan, including Free, has a 5-hour limit and a weekly limit. Settings → Usage shows how much you've used and when it resets.",
+            "Long chats, attached files and stronger options (such as Expert and Code) use your allowance faster. Create image and Web search also have daily limits.",
+            "Guests have smaller limits. To keep AiKhane fair and running, we may change limits, features and the technology behind the Service.",
           ]}
         />
       ),
@@ -173,11 +235,12 @@ const TERMS: LegalDoc = {
         <List
           items={[
             "Paid plans are 30-day passes priced in Bangladeshi taka (BDT). You see the price before you pay.",
-            "You pay by bKash, Nagad, Rocket, bank transfer or Bangla QR, then submit the transaction ID (and, if asked, the number you paid from). Your plan starts once we have confirmed the payment.",
+            "Pay with any method shown at checkout (bKash, Nagad, Rocket, bank transfer or Bangla QR), then submit the transaction ID and, if asked, the number you paid from.",
+            CONFIRMATION,
             <>
               Plans <B>don't renew automatically</B>. When a pass ends, your account goes back to the free plan.
             </>,
-            "Each plan has a weekly usage allowance and a 5-hour limit, shown in the app. Unused allowance has no cash value, can't be transferred and doesn't carry over to the next pass.",
+            "Unused allowance has no cash value, can't be transferred and doesn't carry over to the next pass.",
             "If you submit false payment details, we will reject the payment and may suspend your account.",
             "We may change prices for future passes. A price change never affects a pass you've already paid for.",
           ]}
@@ -208,7 +271,10 @@ const TERMS: LegalDoc = {
       body: (
         <List
           items={[
-            "You can stop using AiKhane at any time. To close your account, contact us.",
+            <>
+              You can stop using AiKhane at any time. To delete your account, contact us and we'll delete it as described in our{" "}
+              <DocLink to="/privacy">Privacy Policy</DocLink>.
+            </>,
             "We may suspend or close your account if you break these terms, if the law requires it, or to protect users or the Service. Where reasonable, we'll tell you why.",
           ]}
         />
@@ -244,7 +310,7 @@ const TERMS: LegalDoc = {
         </P>
       ),
     },
-    { title: "Contact", body: <ContactLine /> },
+    { title: "Contact us", body: <ContactCard /> },
   ],
 };
 
@@ -257,10 +323,16 @@ const PRIVACY: LegalDoc = {
   italic: "Policy.",
   intro: (
     <P>
-      This policy explains what information AiKhane collects, how we use it, who we share it with, and the choices you have. It applies to the AiKhane website
-      and apps.
+      This policy explains what information AiKhane collects when you use our website and apps, how we use it, who we share it with, how long we keep it and the
+      choices you have.
     </P>
   ),
+  summary: [
+    "We collect only what we need to run AiKhane, and we never sell your information.",
+    "To answer you, your messages are sent to our AI technology partners. Don't share sensitive details in chats.",
+    "Guest and incognito chats aren't saved. Files and images are deleted after 15 days.",
+    "Delete any chat at any time, or contact us to delete your account.",
+  ],
   sections: [
     {
       title: "Information we collect",
@@ -268,32 +340,37 @@ const PRIVACY: LegalDoc = {
         <List
           items={[
             <>
-              <B>Account details:</B> your name, email address and password. Passwords are stored only in a protected (hashed) form, never as plain text.
+              <B>Account details:</B> your name, email address and password. Passwords are stored only in a protected (hashed) form, never as plain text. If you
+              use Continue with Google, Google shares your name, email address and profile picture with us; we never see your Google password.
             </>,
             <>
               <B>Mobile number:</B> the Bangladeshi number you verify with a one-time code.
             </>,
             <>
-              <B>Conversations:</B> if you have an account, the messages you send and the replies you receive, so you can see your chat history. If you chat
-              without an account, we don't save the conversation: it stays only in your open browser tab and is gone when you reload or close it.
+              <B>Conversations:</B> if you have an account, the messages you send and the replies you receive, so you can see your chat history, plus a short
+              summary of long chats that helps keep replies on track. Guest chats and incognito chats aren't saved.
             </>,
             <>
-              <B>Usage records:</B> for each message, which mode you used, how much of your limit it took, its size, how long the reply took and whether it
-              worked. These records don't contain the text of your messages.
+              <B>Files and images:</B> files you attach, images you create with Create image, and files AiKhane makes for you, such as documents. Guests can't
+              attach files.
             </>,
             <>
-              <B>Device and connection:</B> for signed-in sessions, your IP address and browser details, to keep your account secure. For usage records and
-              guest limits we keep only a scrambled (hashed) form of your IP address, not the address itself.
+              <B>Usage records:</B> for each message, which option you used, how much of your limit it took, its size, how long the reply took, which tools were
+              used and whether it worked. These records don't contain the text of your messages, and they keep only a scrambled (hashed) form of your IP
+              address.
+            </>,
+            <>
+              <B>Device and connection:</B> for signed-in sessions, your IP address and browser details, to keep your account secure.
             </>,
             <>
               <B>Payments:</B> the plan, amount, payment method, transaction ID and, if asked, the number you paid from. We never receive your PIN, password or
               card details.
             </>,
             <>
-              <B>Preferences:</B> your theme, language and last-used mode are saved in your browser, not on our servers.
+              <B>Preferences:</B> your theme, language and last-used option are saved in your browser, not on our servers.
             </>,
             <>
-              <B>Support:</B> what you tell us when you contact us.
+              <B>Support:</B> what you send us through Help, email or WhatsApp.
             </>,
           ]}
         />
@@ -320,14 +397,24 @@ const PRIVACY: LegalDoc = {
       ),
     },
     {
-      title: "How replies are produced",
+      title: "AI partners, web search and images",
       body: (
         <>
           <P>
-            To generate a reply, the text of your conversation is sent securely to the AI technology partners that power AiKhane. They process it to produce the
-            reply, under their own terms and privacy commitments. Some partners may keep data for a limited time for safety and abuse monitoring, and some may
-            use it to improve their services.
+            To generate a reply, the text of your conversation (and any files you attach) is sent securely to the AI technology partners that power AiKhane.
+            They process it to produce the reply, under their own terms and privacy commitments. Some partners may keep data for a limited time for safety and
+            abuse monitoring, and some may use it to improve their services.
           </P>
+          <List
+            items={[
+              <>
+                <B>Web search:</B> when it's on, a search query based on your message is sent to web search services to find current information.
+              </>,
+              <>
+                <B>Create image:</B> your description is checked by an automatic safety filter and sent to our image partner to make the picture.
+              </>,
+            ]}
+          />
           <P>
             For this reason, <B>please don't share passwords, financial details or other sensitive personal information in your chats</B>.
           </P>
@@ -341,9 +428,10 @@ const PRIVACY: LegalDoc = {
           <P>We share information only as needed to run AiKhane:</P>
           <List
             items={[
-              "AI technology partners, as described above;",
-              "hosting, database, security and bot-protection providers that run or protect our systems;",
+              "AI technology partners and web search services, as described above;",
+              "hosting, database, file storage, security and bot-protection providers that run or protect our systems;",
               "the SMS provider that delivers your one-time code (your mobile number and the code);",
+              "Google, if you choose Continue with Google, to confirm your sign-in;",
               "authorities, when the law requires it or to protect the rights and safety of our users and others;",
               "a buyer or successor if AiKhane is merged, acquired or reorganised, under the same protections.",
             ]}
@@ -356,8 +444,8 @@ const PRIVACY: LegalDoc = {
       title: "Cookies and local storage",
       body: (
         <P>
-          We use a small number of essential cookies to keep you signed in and secure. Your preferences (theme, language, mode) are kept in your browser's local
-          storage. We don't use advertising or third-party tracking cookies.
+          We use a small number of essential cookies to keep you signed in, protect sign-in and complete Continue with Google safely. Your preferences (theme,
+          language and last-used option) are kept in your browser's local storage. We don't use advertising or third-party tracking cookies.
         </P>
       ),
     },
@@ -366,10 +454,13 @@ const PRIVACY: LegalDoc = {
       body: (
         <List
           items={[
-            "Account details and conversations: while your account is open. You can delete any chat at any time, and it's removed from your history.",
+            "Account details and saved chats: while your account is open. You can delete any chat at any time, and it's removed from your history.",
+            "Files and images: deleted automatically 15 days after they're uploaded or created.",
+            "Incognito chats: never saved. Files attached to them are deleted as soon as the reply is done.",
             "Guest chats: never saved. The temporary guest account we use to apply guest limits is deleted after 30 days, unless it's still in use.",
-            "Usage and payment records: as long as needed for accounting, fraud prevention and legal requirements.",
-            "When you close your account, we delete or anonymise your personal information within a reasonable time, except what the law requires us to keep.",
+            "One-time codes and expired sign-in sessions: deleted regularly.",
+            "Usage and payment records: as long as needed for accounting, fraud prevention and legal requirements. If you delete your account, they're kept only under an internal ID, no longer linked to your name or email.",
+            "When you delete your account, we delete your account details, chats and files, except what the law requires us to keep.",
           ]}
         />
       ),
@@ -389,8 +480,8 @@ const PRIVACY: LegalDoc = {
         <>
           <List
             items={[
-              "See your account details and plan in Settings.",
-              "Delete any of your chats in the app.",
+              "See your account details, plan and usage in Settings.",
+              "Delete any of your chats in the app, or use an incognito chat when you don't want a chat saved.",
               "Ask us for a copy of your information, to correct it, or to delete your account, by contacting us.",
             ]}
           />
@@ -420,7 +511,7 @@ const PRIVACY: LegalDoc = {
         </P>
       ),
     },
-    { title: "Contact", body: <ContactLine /> },
+    { title: "Contact us", body: <ContactCard /> },
   ],
 };
 
@@ -433,17 +524,35 @@ const REFUND: LegalDoc = {
   italic: "Policy.",
   intro: (
     <P>
-      AiKhane plans are 30-day passes that you pay for once, by bKash, Nagad, Rocket, bank transfer or Bangla QR. This policy explains when you can get your
-      money back. It's part of our <DocLink to="/terms">Terms of Service</DocLink>.
+      AiKhane plans are 30-day passes that you pay for once, by bKash, Nagad, Rocket, bank transfer or Bangla QR. This policy explains how payments are
+      confirmed and when you can get your money back. It's part of our <DocLink to="/terms">Terms of Service</DocLink>.
     </P>
   ),
+  summary: [
+    "Payments are checked by hand and usually confirmed within 1 to 6 hours.",
+    "Paid twice, paid too much, or we couldn't start your plan? You get the money back.",
+    "Changed your mind? Full refund within 24 hours of your plan starting, if you've sent 5 messages or fewer.",
+    "Approved refunds go back to the wallet or bank you paid from within 7 working days.",
+  ],
   sections: [
     {
-      title: "Before your plan starts",
+      title: "How payments are confirmed",
       body: (
         <List
           items={[
-            "After you submit a payment, we check it. If we can't find a matching payment (for example a wrong transaction ID or amount), we reject the request and no plan starts. Contact us if you think this is a mistake.",
+            "After you pay, submit your transaction ID (and, if asked, the number you paid from) on the Upgrade page.",
+            CONFIRMATION,
+            "You can see whether your payment is waiting, confirmed or rejected on the Upgrade page.",
+          ]}
+        />
+      ),
+    },
+    {
+      title: "If we can't confirm your payment",
+      body: (
+        <List
+          items={[
+            "If we can't find a matching payment (for example a wrong transaction ID or amount), we reject the request and no plan starts. Contact us if you think this is a mistake.",
             "If we received your money but can't start your plan (for example, the plan is no longer offered), we refund the full amount.",
           ]}
         />
@@ -502,7 +611,7 @@ const REFUND: LegalDoc = {
       title: "How to ask for a refund",
       body: (
         <>
-          <P>Contact us within 7 days of the payment (or of the outage) and include:</P>
+          <P>Contact us by email or WhatsApp within 7 days of the payment (or of the outage), and include:</P>
           <List
             items={[
               "the email address of your AiKhane account;",
@@ -529,7 +638,7 @@ const REFUND: LegalDoc = {
       title: "Cancelling",
       body: <P>Plans don't renew automatically, so there's nothing to cancel. Your plan simply ends after 30 days.</P>,
     },
-    { title: "Contact", body: <ContactLine /> },
+    { title: "Contact us", body: <ContactCard /> },
   ],
 };
 
@@ -587,9 +696,24 @@ export function LegalPage({ slug }: { slug: Slug }) {
             </span>
             <Headline soft={doc.soft} italic={doc.italic} size="lg" />
             {lang === "bn" && (
-              <p className="border-l-2 border-red pl-3 text-sm text-ink-2">এই নীতিমালা ইংরেজিতে লেখা। কোনো অংশ বুঝতে সমস্যা হলে আমাদের সাথে যোগাযোগ করো।</p>
+              <p className="border-l-2 border-red pl-3 text-sm text-ink-2">
+                এই নীতিমালা ইংরেজিতে লেখা। কোনো অংশ বুঝতে সমস্যা হলে ইমেইল বা হোয়াটসঅ্যাপে আমাদের জানাও।
+              </p>
             )}
             <div className="flex flex-col gap-4 text-lg leading-relaxed text-ink-2">{doc.intro}</div>
+            {/* The short version, clearly marked as a summary. */}
+            <section aria-label="At a glance" className="flex flex-col gap-4 border border-line-strong bg-surface p-5 md:p-6">
+              <Label className="text-ink">At a glance</Label>
+              <ul className="flex flex-col gap-3">
+                {doc.summary.map((line, i) => (
+                  <li key={i} className="flex gap-3 text-ink">
+                    <Icon name="check" size={2} className="mt-1.5 shrink-0 text-red" />
+                    <span>{line}</span>
+                  </li>
+                ))}
+              </ul>
+              <p className="text-sm text-muted">A short summary to help you. The full text below is what applies.</p>
+            </section>
           </header>
 
           {doc.sections.map((s, i) => (
