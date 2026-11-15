@@ -57,7 +57,7 @@ export type PanelState =
       view: "signedIn";
       editor: string;
       user: { name: string; email: string };
-      plan: string;
+      /** Shown only near a limit (see usage-notice.ts). */
       usage: UsageWindow[];
       models: ModelOption[];
       modelId: string;
@@ -80,6 +80,10 @@ export type FromPanel =
   | { type: "send"; text: string }
   | { type: "stop" }
   | { type: "model"; id: string }
+  /** A limit's reset time has come: load usage again. */
+  | { type: "refreshUsage" }
+  /** The composer's +: pick the selected code, the current file or another file. */
+  | { type: "addContext" }
   | { type: "newChat" }
   | { type: "toggleChats"; show: boolean }
   | { type: "openChat"; id: string }

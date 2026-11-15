@@ -6,6 +6,7 @@
 import DOMPurify from "dompurify";
 import { marked } from "marked";
 import type { ChatListItem, ContextChip, FromPanel, ModelOption, PanelState, ToPanel, UiMessage, UsageWindow } from "../src/protocol.ts";
+import { noticeTitle, resetLine, usageNotice } from "../src/usage-notice.ts";
 import "./style.css";
 
 declare function acquireVsCodeApi(): { postMessage(message: FromPanel): void };
@@ -46,6 +47,29 @@ function mark(size = 28): SVGSVGElement {
   return svg;
 }
 
+/** The composer's line icons (16 × 16, in the text colour). */
+function glyph(name: "add" | "send" | "stop"): SVGSVGElement {
+  const ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns, "svg");
+  svg.setAttribute("viewBox", "0 0 16 16");
+  svg.setAttribute("width", "16");
+  svg.setAttribute("height", "16");
+  svg.setAttribute("aria-hidden", "true");
+  if (name === "stop") {
+    const r = document.createElementNS(ns, "rect");
+    for (const [k, v] of Object.entries({ x: "4", y: "4", width: "8", height: "8", rx: "1.5", fill: "currentColor" })) r.setAttribute(k, v);
+    svg.append(r);
+    return svg;
+  }
+  const p = document.createElementNS(ns, "path");
+  p.setAttribute("d", name === "add" ? "M8 3.5v9M3.5 8h9" : "M8 12.5V4M4 7.5 8 3.5l4 4");
+  for (const [k, v] of Object.entries({ fill: "none", stroke: "currentColor", "stroke-width": "1.6", "stroke-linecap": "round", "stroke-linejoin": "round" })) {
+    p.setAttribute(k, v);
+  }
+  svg.append(p);
+  return svg;
+}
+
 const app = document.getElementById("app")!;
 let view: "signedOut" | "signedIn" | null = null;
 let state: PanelState | null = null;
@@ -83,8 +107,7 @@ function renderSignedOut(s: Extract<PanelState, { view: "signedOut" }>) {
 // ── Signed in ──
 
 let els: {
-  plan: HTMLElement;
-  meters: HTMLElement;
+  limit: HTMLElement;
   chats: HTMLElement;
   thread: HTMLElement;
   messages: HTMLElement;
@@ -102,19 +125,32 @@ function mountSignedIn() {
   view = "signedIn";
   drawn = [];
   drawnChatId = undefined;
-  const input = h("textarea", { attrs: { rows: "3", placeholder: "Ask about your code…", "aria-label": "Message" } });
-  const sendBtn = h("button", { class: "primary send", on: { click: () => submit() } }, "Send");
-  const model = h("select", { attrs: { "aria-label": "Model" }, on: { change: () => send({ type: "model", id: model.value }) } });
+  limitKey = "";
+  const input = h("textarea", { attrs: { rows: "1", placeholder: "Ask about your code…", "aria-label": "Message" } });
+  const sendBtn = h("button", { class: "send", on: { click: () => submit() } });
+  const model = h("select", { class: "model", attrs: { "aria-label": "Model" }, on: { change: () => send({ type: "model", id: model.value }) } });
+  const add = h(
+    "button",
+    {
+      class: "tool",
+      title: "Add context: the selected code, this file or another file",
+      attrs: { "aria-label": "Add context" },
+      on: { click: () => send({ type: "addContext" }) },
+    },
+    glyph("add"),
+  );
   input.addEventListener("keydown", (e) => {
     if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
       e.preventDefault();
       submit();
     }
   });
-  input.addEventListener("input", () => autosize(input));
+  input.addEventListener("input", () => {
+    autosize(input);
+    updateSend();
+  });
   els = {
-    plan: h("span", { class: "plan" }),
-    meters: h("div", { class: "meters" }),
+    limit: h("div", { class: "limit", attrs: { role: "note" } }),
     chats: h("div", { class: "chats" }),
     thread: h("div", { class: "thread" }),
     messages: h("div", { class: "messages" }),
@@ -126,16 +162,46 @@ function mountSignedIn() {
   };
   els.thread.append(els.messages);
   app.replaceChildren(
-    h("div", { class: "topbar" }, els.plan, els.meters),
     els.chats,
     els.thread,
-    h("div", { class: "composer" }, els.error, els.chips, input, h("div", { class: "row" }, model, sendBtn)),
+    h(
+      "div",
+      { class: "composer" },
+      els.limit,
+      els.error,
+      h(
+        "div",
+        {
+          class: "box",
+          // A click on the box's empty space puts the cursor in the message.
+          on: { mousedown: (e) => (e.target as HTMLElement).matches(".box, .toolbar, .spacer") && (e.preventDefault(), input.focus()) },
+        },
+        els.chips,
+        input,
+        h("div", { class: "toolbar" }, add, h("span", { class: "picker" }, model), h("span", { class: "spacer" }), sendBtn),
+      ),
+    ),
   );
+}
+
+/** Send is an arrow, Stop a square while a reply is coming; nothing to send, it rests. */
+function updateSend() {
+  if (!els || state?.view !== "signedIn") return;
+  const busy = state.busy;
+  const b = els.sendBtn;
+  b.disabled = !busy && !els.input.value.trim() && !state.chips.length;
+  const mode = busy ? "stop" : "send";
+  if (b.dataset.mode === mode) return;
+  b.dataset.mode = mode;
+  b.classList.toggle("stop", busy);
+  b.replaceChildren(glyph(mode));
+  b.title = busy ? "Stop" : "Send (Enter) · New line (Shift+Enter)";
+  b.setAttribute("aria-label", busy ? "Stop" : "Send");
 }
 
 function autosize(t: HTMLTextAreaElement) {
   t.style.height = "auto";
-  t.style.height = `${Math.min(t.scrollHeight, 240)}px`;
+  t.style.height = `${Math.min(t.scrollHeight, 200)}px`;
 }
 
 function submit() {
@@ -146,6 +212,7 @@ function submit() {
   send({ type: "send", text });
   els.input.value = "";
   autosize(els.input);
+  updateSend();
 }
 
 const ago = (iso: string) => {
@@ -157,22 +224,31 @@ const ago = (iso: string) => {
   return rtf.format(-Math.floor(s / 86400), "day");
 };
 
-function renderMeters(usage: UsageWindow[]): Node[] {
-  return usage.map((w) => {
-    const fill = h("span", { class: `fill${w.percentUsed >= 90 ? " hot" : ""}` });
-    // Through the style property: the panel's CSP blocks style="" attributes.
-    fill.style.width = `${Math.min(100, Math.max(0, w.percentUsed))}%`;
-    return h(
-      "span",
-      {
-        class: "meter",
-        title: `${w.kind === "WEEKLY" ? "This week" : "Last 5 hours"}: ${w.percentUsed}% used${w.resetsAt ? `, resets ${new Date(w.resetsAt).toLocaleString()}` : ""}`,
-      },
-      h("span", { class: "meter-label" }, w.kind === "WEEKLY" ? "Week" : "5h"),
-      h("span", { class: "bar" }, fill),
-      `${w.percentUsed}%`,
-    );
-  });
+/** Near a limit only: what's left (or that it's used up) and a live countdown to the reset. */
+let limitKey = "";
+let limitTimer: number | undefined;
+let refreshedFor: string | null = null;
+function renderLimit(el: HTMLElement, usage: UsageWindow[]) {
+  const n = usageNotice(usage);
+  const key = JSON.stringify(n);
+  if (key === limitKey) return;
+  limitKey = key;
+  window.clearInterval(limitTimer);
+  el.hidden = !n;
+  if (!n) return el.replaceChildren();
+  el.classList.toggle("reached", n.reached);
+  const when = h("span", { class: "limit-when" });
+  el.replaceChildren(h("span", { class: "limit-title" }, noticeTitle(n)), when);
+  const tick = () => {
+    when.textContent = resetLine(n, Date.now());
+    // The reset time has come: ask for usage again (once), and the notice goes when the limit has reset.
+    if (n.resetsAt && Date.parse(n.resetsAt) <= Date.now() && refreshedFor !== n.resetsAt) {
+      refreshedFor = n.resetsAt;
+      send({ type: "refreshUsage" });
+    }
+  };
+  tick();
+  if (n.resetsAt) limitTimer = window.setInterval(tick, 1000);
 }
 
 function renderChats(list: ChatListItem[]) {
@@ -300,9 +376,7 @@ function renderModels(select: HTMLSelectElement, models: ModelOption[], current:
 function renderSignedIn(s: Extract<PanelState, { view: "signedIn" }>) {
   if (view !== "signedIn" || !els) mountSignedIn();
   const e = els!;
-  e.plan.textContent = s.plan ? `${s.plan} plan` : "";
-  e.plan.title = `${s.user.name} · ${s.user.email}`;
-  e.meters.replaceChildren(...renderMeters(s.usage));
+  renderLimit(e.limit, s.usage);
   e.chats.hidden = !s.showChats;
   e.thread.hidden = s.showChats;
   if (s.showChats) e.chats.replaceChildren(...renderChats(s.chats));
@@ -336,13 +410,12 @@ function renderSignedIn(s: Extract<PanelState, { view: "signedIn" }>) {
   e.chips.replaceChildren(...renderChips(s.chips));
   e.chips.hidden = !s.chips.length;
   renderModels(e.model, s.models, s.modelId);
-  e.sendBtn.textContent = s.busy ? "Stop" : "Send";
-  e.sendBtn.classList.toggle("stop", s.busy);
   e.input.placeholder = s.chips.length ? "Ask about the attached code… (or just send)" : "Ask about your code…";
   if (s.draft !== null) {
     e.input.value = s.draft;
     autosize(e.input);
   }
+  updateSend();
   if (s.chips.length && document.activeElement !== e.input) e.input.focus();
 }
 

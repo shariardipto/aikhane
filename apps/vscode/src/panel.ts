@@ -1,12 +1,11 @@
 /**
- * The AiKhane panel: the Code workspace in the sidebar. Signed out, it offers Sign in; signed in, it shows the plan
- * and usage, the Code chats (the same ones as on the website), and the chat itself. Replies stream in; code in a
+ * The AiKhane panel: the Code workspace in the sidebar. Signed out, it offers Sign in; signed in, it shows the Code chats (the same ones as on the website), and the chat itself. Replies stream in; code in a
  * reply can be copied, inserted at the cursor, or applied to the code it was asked about (shown as a diff first).
  */
 import * as vscode from "vscode";
 import { ApiError, type Api } from "./api.ts";
 import type { Auth } from "./auth.ts";
-import { buildMessage, type ContextItem } from "./context.ts";
+import { buildMessage, fileContext, isSecretFile, selectionContext, type ContextItem } from "./context.ts";
 import { editorName, serverUrl } from "./environment.ts";
 import type { ChatListItem, FromPanel, ModelOption, PanelState, UiMessage, UsageWindow } from "./protocol.ts";
 
@@ -28,7 +27,6 @@ interface Message extends UiMessage {
 
 interface Me {
   user: { name: string; email: string };
-  plan: { name: string };
   usage: UsageWindow[];
 }
 
@@ -68,7 +66,7 @@ export class CodePanel implements vscode.WebviewViewProvider {
     view.webview.options = { enableScripts: true, localResourceRoots: [vscode.Uri.joinPath(this.ctx.extensionUri, "dist")] };
     view.webview.html = this.html(view.webview);
     view.webview.onDidReceiveMessage((m: FromPanel) => void this.onMessage(m));
-    view.onDidChangeVisibility(() => view.visible && void this.refresh());
+    view.onDidChangeVisibility(() => view.visible && void (this.loaded ? this.refreshUsage() : this.refresh()));
   }
 
   /** Opens the panel (and the sidebar it's in). */
@@ -88,6 +86,17 @@ export class CodePanel implements vscode.WebviewViewProvider {
     this.chat = { id: null, title: "New chat", messages: [] };
     this.showChats = false;
     this.error = null;
+  }
+
+  /** Usage again (it changes on the website too, and when a limit resets), for the notice near a limit. */
+  private async refreshUsage(): Promise<void> {
+    if (!this.me) return;
+    try {
+      this.me = { ...this.me, usage: (await this.api.request<Me>("/api/me")).usage };
+      this.post();
+    } catch {
+      // the next reply or visit brings it
+    }
   }
 
   async refresh(): Promise<void> {
@@ -125,7 +134,6 @@ export class CodePanel implements vscode.WebviewViewProvider {
       view: "signedIn",
       editor,
       user,
-      plan: this.me?.plan.name ?? "",
       usage: this.me?.usage ?? [],
       models: this.models,
       modelId: this.modelId,
@@ -168,6 +176,53 @@ export class CodePanel implements vscode.WebviewViewProvider {
     else this.post();
   }
 
+  /** The composer's +: the selected code, the current file, or a file from the workspace. */
+  private async addContext(): Promise<void> {
+    // The panel has focus, so "current" is the editor the person was last in.
+    const editor = vscode.window.activeTextEditor ?? vscode.window.visibleTextEditors.find((e) => e.document.uri.scheme === "file");
+    type Choice = vscode.QuickPickItem & { take: () => Promise<ContextItem | null | undefined> | ContextItem | null };
+    const choices: Choice[] = [];
+    if (editor && !editor.selection.isEmpty) {
+      const s = editor.selection;
+      const lines = s.start.line === s.end.line ? `line ${s.start.line + 1}` : `lines ${s.start.line + 1}-${s.end.line + 1}`;
+      choices.push({
+        label: "$(selection) Selected code",
+        description: `${vscode.workspace.asRelativePath(editor.document.uri)}, ${lines}`,
+        take: () => selectionContext(editor),
+      });
+    }
+    if (editor) {
+      choices.push({
+        label: "$(file) Current file",
+        description: vscode.workspace.asRelativePath(editor.document.uri),
+        take: () => fileContext(editor.document),
+      });
+    }
+    choices.push({ label: "$(search) Choose a file…", description: "from this workspace", take: () => this.chooseFile() });
+    const choice = await vscode.window.showQuickPick(choices, { placeHolder: "Add to your message" });
+    if (!choice) return;
+    try {
+      const item = await choice.take();
+      if (item) await this.attach(item);
+    } catch {
+      void vscode.window.showWarningMessage("AiKhane can only read text files.");
+    }
+  }
+
+  private async chooseFile(): Promise<ContextItem | null> {
+    let uri: vscode.Uri | undefined;
+    if (vscode.workspace.workspaceFolders?.length) {
+      const found = await vscode.workspace.findFiles("**/*", "**/{node_modules,.git,dist,build,out,.next,coverage,.turbo,.wrangler}/**", 5000);
+      // Secret files (.env, keys…) aren't offered at all.
+      const files = found.filter((u) => !isSecretFile(u.fsPath)).map((u) => ({ label: vscode.workspace.asRelativePath(u), uri: u }));
+      files.sort((a, b) => a.label.localeCompare(b.label));
+      uri = (await vscode.window.showQuickPick(files, { placeHolder: "Search for a file", matchOnDescription: true }))?.uri;
+    } else {
+      uri = (await vscode.window.showOpenDialog({ canSelectMany: false, openLabel: "Add to AiKhane" }))?.[0];
+    }
+    return uri ? fileContext(await vscode.workspace.openTextDocument(uri)) : null;
+  }
+
   newChat() {
     this.abort?.abort();
     this.chat = { id: null, title: "New chat", messages: [] };
@@ -179,7 +234,11 @@ export class CodePanel implements vscode.WebviewViewProvider {
 
   toggleChats(show?: boolean) {
     this.showChats = show ?? !this.showChats;
-    if (this.showChats) void this.loadChats().then(() => this.post(), () => this.post());
+    if (this.showChats)
+      void this.loadChats().then(
+        () => this.post(),
+        () => this.post(),
+      );
     this.post();
   }
 
@@ -187,6 +246,10 @@ export class CodePanel implements vscode.WebviewViewProvider {
     switch (m.type) {
       case "ready":
         return this.refresh();
+      case "refreshUsage":
+        return this.refreshUsage();
+      case "addContext":
+        return this.addContext();
       case "signIn":
         return this.auth.signIn();
       case "enterCode":
@@ -237,8 +300,9 @@ export class CodePanel implements vscode.WebviewViewProvider {
       return this.post();
     }
     this.error = null;
+    const asked: Message = { role: "user", content };
     const reply: Message = { role: "assistant", content: "", streaming: true, target: items.find((i) => i.target)?.target };
-    this.chat.messages.push({ role: "user", content }, reply);
+    this.chat.messages.push(asked, reply);
     this.chips = [];
     this.showChats = false;
     const abort = (this.abort = new AbortController());
@@ -261,6 +325,13 @@ export class CodePanel implements vscode.WebviewViewProvider {
     } catch (err) {
       if ((err as Error).name === "AbortError") {
         if (!reply.content) reply.error = "Stopped.";
+      } else if (err instanceof ApiError && err.code === "limit_reached") {
+        // Not sent: the notice above the message box says which limit and when it resets; the message waits there.
+        this.limitReached(err.details);
+        const at = this.chat.messages.indexOf(asked);
+        if (at >= 0) this.chat.messages.splice(at, 2); // (not if another chat was opened meanwhile)
+        this.chips = items;
+        this.draft = text;
       } else reply.error = err instanceof ApiError ? err.message : `Something went wrong: ${(err as Error).message}`;
     } finally {
       reply.streaming = false;
@@ -269,6 +340,14 @@ export class CodePanel implements vscode.WebviewViewProvider {
       await this.loadChats().catch(() => {});
       this.post();
     }
+  }
+
+  private limitReached(details: Record<string, unknown>) {
+    const kind = details.window === "WEEKLY" || details.window === "FIVE_HOUR" ? details.window : null;
+    if (!this.me || !kind) return;
+    const resetsAt = typeof details.resetsAt === "string" ? details.resetsAt : null;
+    const others = this.me.usage.filter((w) => w.kind !== kind);
+    this.me = { ...this.me, usage: [...others, { kind, percentUsed: 100, resetsAt }] };
   }
 
   private async openChat(id: string) {
@@ -343,9 +422,15 @@ export class CodePanel implements vscode.WebviewViewProvider {
     this.proposals.set(key, proposed);
     if (this.proposals.size > 10) this.proposals.delete(this.proposals.keys().next().value!);
     const name = uri.path.split("/").pop() ?? "file";
-    await vscode.commands.executeCommand("vscode.diff", uri, vscode.Uri.from({ scheme: "aikhane-proposed", path: uri.path, query: key }), `${name} ↔ AiKhane's change`, {
-      preview: true,
-    });
+    await vscode.commands.executeCommand(
+      "vscode.diff",
+      uri,
+      vscode.Uri.from({ scheme: "aikhane-proposed", path: uri.path, query: key }),
+      `${name} ↔ AiKhane's change`,
+      {
+        preview: true,
+      },
+    );
     const pick = await vscode.window.showInformationMessage(`Apply AiKhane's change to ${name}?`, "Apply", "Discard");
     if (pick !== "Apply") return;
     const edit = new vscode.WorkspaceEdit();

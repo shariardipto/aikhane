@@ -10,6 +10,8 @@ export class ApiError extends Error {
     readonly status: number,
     readonly code: string,
     message: string,
+    /** The error's other fields, e.g. limit_reached's { window, resetsAt }. */
+    readonly details: Record<string, unknown> = {},
   ) {
     super(message);
   }
@@ -23,8 +25,8 @@ export interface ApiOptions {
 }
 
 function toError(status: number, data: unknown): ApiError {
-  const err = (data as { error?: { code?: string; message?: string } } | null)?.error;
-  if (err?.message) return new ApiError(status, err.code ?? "internal", err.message);
+  const err = (data as { error?: { code?: string; message?: string } & Record<string, unknown> } | null)?.error;
+  if (err?.message) return new ApiError(status, err.code ?? "internal", err.message, err);
   const m = (data as { message?: string } | null)?.message;
   return new ApiError(status, "internal", m ?? `AiKhane couldn't do that (HTTP ${status}).`);
 }

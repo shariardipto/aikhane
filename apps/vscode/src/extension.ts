@@ -89,7 +89,8 @@ export function activate(ctx: vscode.ExtensionContext): void {
       const problem =
         range && message
           ? { range, message }
-          : doc && vscode.languages.getDiagnostics(doc.uri).find((d) => !e || d.range.contains(e.selection.active) || d.range.start.line === e.selection.active.line);
+          : doc &&
+            vscode.languages.getDiagnostics(doc.uri).find((d) => !e || d.range.contains(e.selection.active) || d.range.start.line === e.selection.active.line);
       if (!doc || !problem) return void vscode.window.showInformationMessage("Put the cursor on an error first.");
       const item = problemContext(doc, problem);
       if (item) await panel.attach(item, "Fix this problem and show the corrected code.");

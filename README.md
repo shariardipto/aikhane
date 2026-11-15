@@ -727,7 +727,7 @@ editor's token, and `/api/connect/start` refuses one.
 
 | | |
 |---|---|
-| Panel | Plan and usage meters, Code chats (the same list as the website's Code workspace), model picker, Markdown replies |
+| Panel | Code chats (the same list as the website's Code workspace) and Markdown replies. The message box holds the attached code, the message, and a toolbar: **+** (add the selected code, the current file, or a file from the workspace; secret files aren't listed), the model, and Send (Stop while a reply is coming). No usage meters: when 10% or less of the 5-hour or weekly limit is left, a notice above the message box says how much, with a live countdown to the reset and its time; once used up it says so, and a message that was refused stays in the box |
 | Code blocks | **Copy**, **Insert** (at the cursor, replacing the selection), **Apply** (replaces the code the question was about; a diff first, then Apply / Discard) |
 | Right-click code | **Ask AiKhane about this** (the selection, with file name and lines) |
 | Right-click a file | **Explain this file with AiKhane** |
