@@ -3,6 +3,8 @@ import { streamSSE } from "hono/streaming";
 import {
   BANGLA_STYLE,
   CODE_WORKSPACE_PROMPT,
+  AGENT_PROMPT,
+  agentInstructions,
   FILE_OUTPUT_PROMPT,
   FILE_TEXT_PROMPT,
   wantsFile,
@@ -45,7 +47,7 @@ import {
   type WindowStatus,
 } from "@repo/core";
 import type { PrismaClient } from "@repo/db";
-import { ChatRequestSchema, parseFileBlocks, type ChatNotice, type ChatStreamEvent, type FileBlock, type WebSource } from "@repo/shared";
+import { ChatRequestSchema, parseFileBlocks, visibleUserText, type ChatNotice, type ChatStreamEvent, type FileBlock, type WebSource } from "@repo/shared";
 import {
   ApiError,
   needUser,
@@ -199,6 +201,9 @@ chatRoutes.post("/", async (c) => {
   // Vision) are never picked directly.
   const mode = parsed.data.mode ?? "chat";
   const inCode = mode === "code";
+  // The coding agent (the VS Code extension): Code workspace only.
+  const agent = parsed.data.agent;
+  if (agent && !inCode) throw new ApiError(400, "bad_request", "The coding agent works only in the Code workspace.");
   const isCodeEffort = model?.category === "CODING";
   if (!model?.enabled || (model.menu === "HIDDEN" && !isCodeEffort)) throw new ApiError(404, "model_not_found", "That model isn't available.");
   if (isCodeEffort && !inCode) throw new ApiError(400, "bad_request", "The Code effort works only in the Code workspace.");
@@ -354,20 +359,24 @@ chatRoutes.post("/", async (c) => {
   // Identity questions ("who are you?", "which model is this?", follow-ups) go to the selected model
   // like any message, with the About brief added to its instructions: every model gives the same facts,
   // in its own words. A message with files is about the files ("who is this?"), so it gets no brief.
+  // The coding agent's messages can start with action results (file contents, command output): only what the
+  // person wrote counts for these checks.
+  const own = (role: string, text: string) => (agent && role === "user" ? (visibleUserText(text) ?? "") : text);
+  const ownContent = own("user", content);
   const identityKind =
-    branded && !imageCount && !fileCount
+    branded && !imageCount && !fileCount && ownContent.trim()
       ? identityQuestionKind(
-          content,
-          turns.map((t) => ({ role: t.role, content: t.content })),
+          ownContent,
+          turns.map((t) => ({ role: t.role, content: own(t.role, t.content) })),
         )
       : null;
   // Bangla script or Banglish ("ami kal ki korbo"); a short follow-up keeps the conversation's language.
   const chatLanguage = detectLanguage(
-    content,
-    turns.filter((t) => t.role === "user").map((t) => t.content),
+    ownContent,
+    turns.filter((t) => t.role === "user").map((t) => own(t.role, t.content)),
   );
   const bangla = chatLanguage === "en" ? null : chatLanguage;
-  const language = bangla || replyLanguage(content) === "bn" ? "bn" : "en";
+  const language = bangla || replyLanguage(ownContent) === "bn" ? "bn" : "en";
 
   // Bangla and Banglish go to the models marked as writing Bangla well. Two-step: the category's other
   // models work out the answer in English first (not for pictures or "who are you" questions, which stay
@@ -379,7 +388,8 @@ chatRoutes.post("/", async (c) => {
     if (banglaRoutes.some((r) => r.keys.length > 0)) {
       const draftRoutes = routes.filter((r) => !r.bangla);
       const hasImages = current.images.length > 0 || turns.some((t) => t.images.length > 0);
-      if (serving.banglaMode === "TWO_STEP" && !identityKind && !hasImages && draftRoutes.some((r) => r.keys.length > 0)) {
+      // (Not for the coding agent: rewriting the reply would break its actions.)
+      if (serving.banglaMode === "TWO_STEP" && !agent && !identityKind && !hasImages && draftRoutes.some((r) => r.keys.length > 0)) {
         twoStep = { draftRoutes };
       }
       routes = banglaRoutes;
@@ -415,7 +425,8 @@ chatRoutes.post("/", async (c) => {
 
   const instructions = (...parts: Array<string | null | undefined>) => parts.filter(Boolean).join("\n\n");
   // Asked for a file (PDF, Word, Excel, CSV…): signed-in users get a real file; guests are asked to sign up.
-  const asksForFile = Boolean(content) && wantsFile(content);
+  // (Not for the coding agent: it makes files in the project with its write action.)
+  const asksForFile = !agent && Boolean(content) && wantsFile(content);
   if (asksForFile && isGuest) notices.push({ code: "files_signup" });
   // The token saver (Dashboard → Tokens & capacity): OFF, MEASURE (sent as before, savings measured) or ON.
   const saver = await getTokenSaverSettings(prisma);
@@ -424,7 +435,7 @@ chatRoutes.post("/", async (c) => {
   const fixedInstructions = [
     branded ? IDENTITY_SYSTEM_PROMPT : null,
     // The Code workspace: coding instructions for every effort (which models answer doesn't change).
-    inCode ? CODE_WORKSPACE_PROMPT : null,
+    inCode ? (agent ? AGENT_PROMPT : CODE_WORKSPACE_PROMPT) : null,
     serving.systemPrompt,
   ];
   const changingInstructions = [
@@ -432,6 +443,7 @@ chatRoutes.post("/", async (c) => {
     asksForFile ? (isGuest ? FILE_TEXT_PROMPT : FILE_OUTPUT_PROMPT) : null,
     identityKind ? identityBrief(identityKind, language) : null,
     searchText,
+    agent ? agentInstructions(agent.mode, agent.project) : null,
   ];
   /**
    * The instructions with one more part (how to write Bangla, the thinker's notes…). ON puts the fixed parts
@@ -448,6 +460,7 @@ chatRoutes.post("/", async (c) => {
           fixedInstructions[2],
           changingInstructions[1],
           changingInstructions[2],
+          changingInstructions[3],
           extra,
         );
   current.content = content || (current.files.length ? FILES_ONLY_PROMPT : IMAGE_ONLY_PROMPT);
@@ -487,6 +500,8 @@ chatRoutes.post("/", async (c) => {
   c.req.raw.signal.addEventListener("abort", () => upstream.abort(), { once: true });
   const startedAt = Date.now();
   const requestId = crypto.randomUUID();
+  // The reply's message id: the app gets it in "meta", and the request log keeps it (bug reports and ratings find it).
+  const assistantMessageId = crypto.randomUUID();
   /** The token saver's numbers for the log (none when it's off). */
   const saverLog = () =>
     saver.mode === "OFF" || !trimmed
@@ -501,6 +516,7 @@ chatRoutes.post("/", async (c) => {
   /** Facts every log row for this message shares (never any message text). */
   const logBase = () => ({
     id: requestId,
+    messageId: assistantMessageId,
     userId: user.id,
     planId: plan.id,
     requestedModelId: model.id,
@@ -803,7 +819,6 @@ chatRoutes.post("/", async (c) => {
     });
   }
   const conv = conversation; // null for guests and incognito chats: nothing is saved
-  const assistantMessageId = crypto.randomUUID();
   const userMessageId = crypto.randomUUID();
 
   // Keep the request alive until the reply is saved, even if the user disconnects.

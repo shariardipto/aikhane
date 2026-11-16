@@ -380,6 +380,15 @@ const PRIVACY: LegalDoc = {
             <>
               <B>Support:</B> what you send us through Help, email or WhatsApp.
             </>,
+            <>
+              <B>Feedback and bug reports:</B> what you write, the rating you give if you give one, and details that help us find a problem: the page you were
+              on, your browser and device, and for a reply you report, which AiKhane option answered it and whether it worked. A bug report also includes the
+              conversation up to that reply, unless you untick “Include this conversation”.
+            </>,
+            <>
+              <B>Reply ratings (👍 / 👎):</B> your rating of a reply and the reason, if you pick one, with which option answered it. Ratings don't contain the
+              text of your messages.
+            </>,
           ]}
         />
       ),
@@ -394,6 +403,7 @@ const PRIVACY: LegalDoc = {
               "to apply plan limits and usage allowances, and to confirm payments;",
               "to verify phone numbers and prevent fraud, spam and abuse of free limits, including with bot protection;",
               "to keep the Service secure, fix problems and understand overall usage so we can make it more reliable;",
+              "to improve AiKhane from your feedback, bug reports and reply ratings;",
               "to reply when you contact us and send important notices about your account or these policies;",
               "to meet legal obligations.",
             ]}
@@ -475,6 +485,7 @@ const PRIVACY: LegalDoc = {
             </>,
             "Usage limits after deleting: so that deleting an account can't reset free limits, we keep a scrambled (keyed hash) form of your verified phone number and how much of your usage limits you had used, for up to 7 days. It can't be turned back into your number and holds nothing else. If a new account verifies the same number in that time, it continues from that usage; then, or after 7 days, it's deleted.",
             "Usage and payment records: kept for accounting, refunds, fraud prevention and legal requirements. After you delete your account, they're kept only under an internal ID, no longer linked to your name or email.",
+            "Feedback and bug reports: kept while they help us improve AiKhane, and deleted when you delete your account. Reply ratings are kept as counts; after you delete your account, they're no longer linked to you.",
           ]}
         />
       ),

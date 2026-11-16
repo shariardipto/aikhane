@@ -49,6 +49,7 @@ const ACTIONS: Record<string, string> = {
   "settings.tools": "Changed chat tools",
   "settings.token-saver": "Changed the token saver",
   "support.update": "Updated a support message",
+  "feedback.update": "Updated feedback or a bug report",
   "analytics.rebuild": "Rebuilt the analytics",
   "analytics.refresh": "Refreshed the analytics",
 };

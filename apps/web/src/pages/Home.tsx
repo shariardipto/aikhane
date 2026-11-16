@@ -2,10 +2,11 @@
  * Public home page: a professional intro to AiKhane.
  * Owner's rule: never name AI models or describe how the platform works behind the scenes.
  */
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import type { PublicPlan } from "@repo/shared";
 import { BrandMark } from "../components/BrandMark.tsx";
+import { FeedbackDialog } from "../components/FeedbackDialogs.tsx";
 import { Icon, PERSON, PixelArt, type IconName } from "../components/pixel.tsx";
 import { DarkBand, SiteFooter, SiteHeader } from "../components/Site.tsx";
 import { cx, Headline, Label, Price } from "../components/ui.tsx";
@@ -35,6 +36,7 @@ export function Home() {
         <Plans h={h} />
         <Privacy h={h} />
         <Faq h={h} />
+        <Feedback h={h} />
         <FinalCall h={h} />
       </main>
       <SiteFooter />
@@ -356,6 +358,30 @@ function Faq({ h }: { h: HomeText }) {
               <p className="max-w-2xl pb-6 text-ink-2">{it.body}</p>
             </details>
           ))}
+        </div>
+      </Section>
+    </section>
+  );
+}
+
+/** Feedback for everyone, visitors too (they get a guest session when they send it). */
+function Feedback({ h }: { h: HomeText }) {
+  const f = h.feedback;
+  const [open, setOpen] = useState(false);
+  return (
+    <section className="border-t border-line-strong">
+      <FeedbackDialog open={open} onClose={() => setOpen(false)} />
+      <Section id="feedback" n="07" kicker={f.kicker} soft={f.soft} italic={f.italic} split>
+        <div className="flex max-w-xl flex-col items-start gap-6">
+          <p className="text-lg text-ink-2">{f.body}</p>
+          <button type="button" onClick={() => setOpen(true)} className={cx(outlineBtn, "w-full sm:w-auto")}>
+            {f.button}
+            <Icon name="arrow" size={2} />
+          </button>
+          <p className="flex items-center gap-2 text-sm text-ink-2">
+            <Icon name="flag" size={2} className="shrink-0 text-red" />
+            {f.bug}
+          </p>
         </div>
       </Section>
     </section>

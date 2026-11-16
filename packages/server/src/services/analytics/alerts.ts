@@ -24,9 +24,10 @@ const MIN = 60_000;
 const HOUR = 3_600_000;
 
 /** Failure kinds that are the provider's problem (a rejected request is ours). */
-const PROVIDER_FAILURES = new Set(["rate_limited", "quota", "auth", "region", "not_found", "forbidden", "server", "network", "timeout"]);
+const PROVIDER_FAILURES = new Set(["rate_limited", "model_busy", "quota", "auth", "region", "not_found", "forbidden", "server", "network", "timeout"]);
 const KIND_LABEL: Record<string, string> = {
   rate_limited: "rate limited",
+  model_busy: "model busy upstream",
   quota: "quota used up",
   auth: "key rejected",
   region: "region blocked",

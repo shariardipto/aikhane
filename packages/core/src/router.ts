@@ -91,6 +91,19 @@ export type OpenChatResult =
       error: { code: "providers_unavailable" | "bad_request" | "aborted"; message: string };
     };
 
+/**
+ * Models whose upstream host said it's busy (model_busy), until when: they go last for a while instead of being
+ * tried first on every request. Per Worker instance and best effort; nothing is skipped, only reordered.
+ */
+const busyModels = new Map<string, number>();
+const busyKey = (r: RouteCandidate) => `${r.providerId}|${r.upstreamModel}`;
+const BUSY_MS = 60_000;
+
+/** For tests. */
+export function clearBusyModels() {
+  busyModels.clear();
+}
+
 export async function openChatStream(opts: OpenChatOptions): Promise<OpenChatResult> {
   const now = opts.now ?? (() => new Date());
   const random = opts.random ?? Math.random;
@@ -111,7 +124,10 @@ export async function openChatStream(opts: OpenChatOptions): Promise<OpenChatRes
     await opts.reporter.failure(key, failure);
   };
 
-  for (const route of opts.routes) {
+  const isBusy = (r: RouteCandidate) => (busyModels.get(busyKey(r)) ?? 0) > now().getTime();
+  const routes = [...opts.routes].sort((a, b) => Number(isBusy(a)) - Number(isBusy(b))); // stable: order kept otherwise
+
+  for (const route of routes) {
     const tried = new Set<string>();
 
     for (let i = 0; i < keysPerRoute; i++) {
@@ -189,6 +205,7 @@ export async function openChatStream(opts: OpenChatOptions): Promise<OpenChatRes
         route,
       );
 
+      if (kind === "model_busy") busyModels.set(busyKey(route), now().getTime() + (parseRetryAfter(res.headers.get("retry-after"), now()) ?? BUSY_MS));
       if (!retrySameRoute(kind)) break; // try the next route
     }
   }

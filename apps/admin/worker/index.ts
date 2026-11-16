@@ -17,6 +17,7 @@ import { planRoutes } from "./routes/plans.ts";
 import { quickRoutes } from "./routes/quick.ts";
 import { settingsRoutes } from "./routes/settings.ts";
 import { supportRoutes } from "./routes/support.ts";
+import { feedbackRoutes } from "./routes/feedback.ts";
 import { keyRoutes, providerRoutes } from "./routes/providers.ts";
 import { subscriptionRoutes, userRoutes } from "./routes/users.ts";
 
@@ -50,6 +51,7 @@ app.route("/api/admin/subscriptions", subscriptionRoutes);
 app.route("/api/admin/payments", paymentRoutes);
 app.route("/api/admin/settings", settingsRoutes);
 app.route("/api/admin/support", supportRoutes);
+app.route("/api/admin/feedback", feedbackRoutes);
 app.route("/api/admin/logs", logRoutes);
 app.route("/api/admin/audit", auditRoutes);
 

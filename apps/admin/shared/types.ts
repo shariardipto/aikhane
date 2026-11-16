@@ -37,6 +37,67 @@ export interface AdminSupportMessage {
   /** The sender's account, for a link to their page. */
   userId: string | null;
 }
+export type FeedbackKind = "FEEDBACK" | "BUG";
+export type FeedbackStatus = "NEW" | "SEEN" | "PLANNED" | "FIXED" | "WONT_FIX";
+
+/** Feedback or a bug report, in Admin → Feedback. */
+export interface AdminFeedbackItem {
+  id: string;
+  kind: FeedbackKind;
+  /** The account (null: deleted, or a guest whose session is gone). */
+  userId: string | null;
+  guest: boolean;
+  name: string | null;
+  email: string | null;
+  planId: string | null;
+  rating: number | null;
+  category: string;
+  message: string;
+  page: string | null;
+  device: string | null;
+  language: string | null;
+  conversationId: string | null;
+  messageId: string | null;
+  modelId: string | null;
+  errorText: string | null;
+  hasTranscript: boolean;
+  status: FeedbackStatus;
+  note: string | null;
+  handledBy: string | null;
+  handledAt: string | null;
+  createdAt: string;
+}
+
+/** A bug report's evidence: the request behind the reply and the conversation (when included). */
+export interface AdminFeedbackDetail {
+  transcript: Array<{ role: "user" | "assistant"; content: string }> | null;
+  request: {
+    id: string;
+    status: string;
+    errorCode: string | null;
+    errorKind: string | null;
+    httpStatus: number | null;
+    model: string | null;
+    provider: string | null;
+    upstreamModel: string | null;
+    latencyMs: number;
+    ttftMs: number | null;
+    inputTokens: number;
+    outputTokens: number;
+    createdAt: string;
+    attempts: Array<{ provider: string; upstreamModel: string | null; kind: string; httpStatus: number | null; ms: number; message: string | null }>;
+  } | null;
+}
+
+/** 👍 / 👎 per effort and model, for the chosen period. */
+export interface AdminRatings {
+  days: number;
+  totals: { up: number; down: number };
+  byModel: Array<{ modelId: string | null; upstreamModel: string | null; provider: string | null; up: number; down: number }>;
+  reasons: Array<{ reason: string; count: number }>;
+  recentDown: Array<{ at: string; modelId: string | null; upstreamModel: string | null; reason: string | null; userId: string | null }>;
+}
+
 export type PaymentMethod = "BKASH" | "NAGAD" | "ROCKET" | "BANK" | "BANGLA_QR" | "SSLCOMMERZ" | "OTHER";
 export const PAYMENT_METHODS: PaymentMethod[] = ["BKASH", "NAGAD", "ROCKET", "BANK", "BANGLA_QR", "SSLCOMMERZ", "OTHER"];
 

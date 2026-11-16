@@ -69,6 +69,14 @@ export async function deleteStoredFiles(files: FileStore | undefined, keys: stri
 }
 
 /**
+ * What a deleted account leaves of its feedback: its feedback and bug reports go (they can hold chat text); its 👍 / 👎
+ * stay as counts per model, no longer tied to anyone.
+ */
+export function forgetFeedback(prisma: PrismaClient, userId: string) {
+  return [prisma.feedback.deleteMany({ where: { userId } }), prisma.messageRating.updateMany({ where: { userId }, data: { userId: null } })];
+}
+
+/**
  * Deletes an account: sign-ins, sessions, chats and attached files (stored files too, when the file
  * store is bound). Request logs, passes and payments refer to users by id only, so reports keep them.
  */
@@ -77,6 +85,7 @@ export async function deleteUserAccount(prisma: PrismaClient, userId: string, fi
   await prisma.$transaction([
     // Files not sent yet have no message to cascade from.
     prisma.attachment.deleteMany({ where: { userId } }),
+    ...forgetFeedback(prisma, userId),
     prisma.user.delete({ where: { id: userId } }), // sessions, accounts, usage windows, chats and their messages go with it
   ]);
   await deleteStoredFiles(files, keys);

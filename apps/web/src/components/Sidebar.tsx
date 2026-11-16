@@ -9,6 +9,7 @@ import { dayBucket } from "../lib/format.ts";
 import { useI18n } from "../lib/i18n.tsx";
 import { useConversations, useGuestState, useIsTopPlan, useMe, useSetLanguage } from "../lib/queries.ts";
 import { Logo } from "./Logo.tsx";
+import { BugReportDialog, FeedbackDialog } from "./FeedbackDialogs.tsx";
 import { Icon, type IconName } from "./pixel.tsx";
 import { Button, cx, IconButton, Label, useToast } from "./ui.tsx";
 
@@ -224,6 +225,7 @@ function ProfileMenu({
   const qc = useQueryClient();
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
+  const [feedback, setFeedback] = useState(false);
   /** "Learn more" open: beside the menu on computers, in place on phones. */
   const [learnOpen, setLearnOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -261,6 +263,7 @@ function ProfileMenu({
     { label: t("usage"), icon: "clock", run: () => onGo("/settings/usage") },
     ...(canUpgrade ? [{ label: t("upgradePlan"), icon: "crown" as const, run: () => onGo("/upgrade") }] : []),
     { label: t("supportNav"), icon: "heart", run: () => onGo("/support") },
+    { label: t("feedbackNav"), icon: "chat", run: () => setFeedback(true) },
   ];
   const learn: Array<{ label: string; icon: IconName; run: () => void }> = [
     { label: t("aboutNav"), icon: "logo", run: () => onGo("/about") },
@@ -296,6 +299,7 @@ function ProfileMenu({
 
   return (
     <div ref={ref} className="relative -mx-2 flex items-center gap-2">
+      <FeedbackDialog open={feedback} onClose={() => setFeedback(false)} />
       <button
         ref={triggerRef}
         onClick={() => {
@@ -399,6 +403,7 @@ function ConversationItem({ c, mode, onNavigate }: { c: ConversationSummary; mod
   const active = pathname === href;
 
   const [menu, setMenu] = useState<{ top?: number; bottom?: number; right: number } | null>(null);
+  const [reporting, setReporting] = useState(false);
   const moreRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const rename = useMutation({
@@ -448,6 +453,7 @@ function ConversationItem({ c, mode, onNavigate }: { c: ConversationSummary; mod
   const menuItems: Array<{ label: string; icon: IconName; danger?: boolean; run: () => void }> = [
     { label: c.pinned ? t("unpin") : t("pin"), icon: "pin", run: () => pin.mutate(!c.pinned) },
     { label: t("rename"), icon: "pencil", run: () => (setTitle(c.title), setEditing(true)) },
+    { label: t("reportBug"), icon: "flag", run: () => setReporting(true) },
     { label: t("delete"), icon: "trash", danger: true, run: () => confirm(t("deleteConfirm")) && remove.mutate() },
   ];
   const remove = useMutation({
@@ -486,6 +492,7 @@ function ConversationItem({ c, mode, onNavigate }: { c: ConversationSummary; mod
 
   return (
     <li className="group relative">
+      <BugReportDialog target={reporting ? { conversationId: c.id } : null} onClose={() => setReporting(false)} />
       <Link
         to={href}
         onClick={onNavigate}

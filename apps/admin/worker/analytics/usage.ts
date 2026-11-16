@@ -230,7 +230,7 @@ export async function callStats(prisma: PrismaClient, from: Date, to: Date, dims
       SELECT ${cols},
         sum("attempts")::float8 AS "attempts",
         coalesce(sum("attempts") FILTER (WHERE "kind" = 'ok'), 0)::float8 AS "okCalls",
-        coalesce(sum("attempts") FILTER (WHERE "kind" = 'rate_limited'), 0)::float8 AS "rateLimited",
+        coalesce(sum("attempts") FILTER (WHERE "kind" IN ('rate_limited', 'model_busy')), 0)::float8 AS "rateLimited",
         coalesce(sum("attempts") FILTER (WHERE "kind" IN ('timeout', 'network')), 0)::float8 AS "timeouts",
         coalesce(sum("attempts") FILTER (WHERE "kind" IN ('auth', 'forbidden', 'region')), 0)::float8 AS "authErrors",
         coalesce(sum("attempts") FILTER (WHERE "kind" = 'quota'), 0)::float8 AS "quotaErrors",

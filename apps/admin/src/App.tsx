@@ -15,6 +15,7 @@ import { Payments } from "./pages/Payments.tsx";
 import { Plans } from "./pages/Plans.tsx";
 import { ProviderDetail } from "./pages/ProviderDetail.tsx";
 import { Support } from "./pages/Support.tsx";
+import { Feedback } from "./pages/Feedback.tsx";
 import { Tools } from "./pages/Tools.tsx";
 import { Providers } from "./pages/Providers.tsx";
 import { UserDetail } from "./pages/UserDetail.tsx";
@@ -46,6 +47,7 @@ export function App() {
           <Route path="/payments/setup" element={<PaymentSetup />} />
           <Route path="/tools" element={<Tools />} />
           <Route path="/support" element={<Support />} />
+          <Route path="/feedback" element={<Feedback />} />
           <Route path="/logs" element={<Logs />} />
           <Route path="/audit" element={<Audit />} />
           <Route path="*" element={<Empty>Page not found.</Empty>} />

@@ -6,6 +6,7 @@ import {
   Landmark,
   LayoutDashboard,
   LifeBuoy,
+  MessageSquareHeart,
   LogOut,
   Menu,
   Monitor,
@@ -35,6 +36,7 @@ const NAV = [
   { to: "/payments/setup", label: "Payment setup", icon: Landmark },
   { to: "/tools", label: "Chat tools", icon: Sparkles },
   { to: "/support", label: "Support", icon: LifeBuoy, badge: "support" as const },
+  { to: "/feedback", label: "Feedback", icon: MessageSquareHeart, badge: "feedback" as const },
   { to: "/logs", label: "Request logs", icon: ScrollText },
   { to: "/audit", label: "Audit log", icon: History },
 ];
@@ -88,6 +90,13 @@ export function Layout({ me, children }: { me: AdminMe; children: ReactNode }) {
     refetchInterval: 60_000,
   });
   const openSupport = support.data?.counts.OPEN ?? 0;
+  // Feedback and bug reports nobody has looked at yet.
+  const feedback = useQuery({
+    queryKey: ["feedback", "summary"],
+    queryFn: () => api<{ new: Record<string, number> }>("/api/admin/feedback/summary"),
+    refetchInterval: 60_000,
+  });
+  const newFeedback = (feedback.data?.new.FEEDBACK ?? 0) + (feedback.data?.new.BUG ?? 0);
 
   const signOut = async () => {
     await fetch("/api/auth/sign-out", { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, body: "{}" });
@@ -129,6 +138,15 @@ export function Layout({ me, children }: { me: AdminMe; children: ReactNode }) {
           {badge === "support" && openSupport > 0 && (
             <span className="rounded-full bg-ink px-1.5 text-xs font-semibold text-page tabular" aria-label={`${openSupport} open`}>
               {openSupport}
+            </span>
+          )}
+          {badge === "feedback" && newFeedback > 0 && (
+            <span
+              className="rounded-full bg-ink px-1.5 text-xs font-semibold text-page tabular"
+              aria-label={`${newFeedback} new`}
+              title={`${feedback.data?.new.BUG ?? 0} bug reports, ${feedback.data?.new.FEEDBACK ?? 0} feedback`}
+            >
+              {newFeedback}
             </span>
           )}
           {badge === "payments" && pendingCount > 0 && (

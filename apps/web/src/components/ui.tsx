@@ -55,6 +55,7 @@ export function Button({
   icon,
   loading,
   block,
+  compact,
   className,
   children,
   disabled,
@@ -65,12 +66,14 @@ export function Button({
   icon?: IconName;
   loading?: boolean;
   block?: boolean;
+  /** The outline button's height (40px), for a solid or red button beside one, as in a dialog's Cancel / Send. */
+  compact?: boolean;
 }) {
   const base =
     "caps inline-flex items-center gap-3 transition-[background,color,opacity] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red disabled:cursor-not-allowed disabled:opacity-45";
   const variants: Record<Variant, string> = {
-    solid: "h-12 px-4 bg-ink text-page hover:opacity-90 [&_.caps]:text-page",
-    red: "h-12 px-4 bg-red text-white hover:opacity-90",
+    solid: `${compact ? "h-10 px-3" : "h-12 px-4"} bg-ink text-page hover:opacity-90 [&_.caps]:text-page`,
+    red: `${compact ? "h-10 px-3" : "h-12 px-4"} bg-red text-white hover:opacity-90`,
     outline: "h-10 px-3 border border-line-strong text-ink hover:bg-ink hover:text-page",
     ghost: "h-9 px-2.5 text-ink-2 hover:text-ink hover:bg-sunken",
     link: "h-auto px-0 text-ink underline underline-offset-4 decoration-1 hover:text-red",

@@ -536,6 +536,8 @@ model RequestLog {
   /// The same model across providers shares one key (e.g. "llama-3.3-70b").
   modelKey            String?
   conversationId      String?
+  /// The reply this request made (its message id), for bug reports and ratings on it. Kept after the message goes.
+  messageId           String?
   answeredBy          AnswerSource      @default(MODEL)
   status              RequestStatus
   errorCode           String?
@@ -1052,4 +1054,88 @@ model SupportMessage {
 
   @@index([status, createdAt])
   @@map("support_message")
+}
+
+/// What people tell AiKhane: FEEDBACK (Feedback in the account menu, the About page) or BUG (a reply's flag, a chat's
+/// menu). Deleted with the account.
+enum FeedbackKind {
+  FEEDBACK
+  BUG
+}
+
+enum FeedbackStatus {
+  NEW
+  SEEN
+  PLANNED
+  FIXED
+  WONT_FIX
+}
+
+model Feedback {
+  id             String         @id @default(cuid())
+  kind           FeedbackKind
+  /// Who sent it (a guest's anonymous account too). No relation: the row is deleted with the account explicitly.
+  userId         String?
+  guest          Boolean        @default(false)
+  /// The account's name and email when it was sent, to reply.
+  name           String?
+  email          String?
+  planId         String?
+  /// FEEDBACK: 1–5 (optional). BUG: none.
+  rating         Int?
+  /// FEEDBACK: idea | like | problem | other. BUG: wrong | format | stopped | error | slow | other.
+  category       String
+  message        String
+  /// Where it was sent from (the app's path), the device ("Chrome on Windows") and the app's language.
+  page           String?
+  device         String?
+  language       String?
+  /// BUG: the chat and reply it's about, and the request behind the reply (model, provider, error).
+  conversationId String?
+  messageId      String?
+  requestLogId   String?
+  modelId        String?
+  /// BUG: the error the person saw, if any.
+  errorText      String?
+  /// BUG with "Include this conversation": the messages up to the reply, as [{ role, content }].
+  transcript     Json?
+  status         FeedbackStatus @default(NEW)
+  /// The admin's private note.
+  note           String?
+  handledBy      String?
+  handledAt      DateTime?
+  ipHash         String?
+  createdAt      DateTime       @default(now())
+
+  @@index([kind, status, createdAt])
+  @@index([userId, createdAt])
+  @@index([ipHash, createdAt])
+  @@map("feedback")
+}
+
+enum Thumb {
+  UP
+  DOWN
+}
+
+/// 👍 / 👎 on a reply, one per person and reply, with the effort and the model behind it for the admin's ratings.
+/// Not tied to the message or the account: the counts stay when chats or accounts go (no text is kept).
+model MessageRating {
+  id             String   @id @default(cuid())
+  messageId      String
+  conversationId String?
+  userId         String?
+  thumb          Thumb
+  /// 👎 only: wrong | unhelpful | format | language | unsafe | other
+  reason         String?
+  /// The effort (fast, smart…), and the model and provider that answered.
+  modelId        String?
+  upstreamModel  String?
+  providerId     String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@unique([messageId, userId])
+  @@index([createdAt])
+  @@map("message_rating")
 }

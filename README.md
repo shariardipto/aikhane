@@ -74,6 +74,7 @@ right away as guests (no sign-up). Replies need a connected provider and at leas
 | Upgrade | Plan cards → pay (your bKash/Nagad/bank/QR details from Payment setup) → TrxID → "waiting for review" card, plus payment history. Cheaper plans say "Downgrade to …": bought during a pass, they start when it ends (the pay step says the date). Users on the top plan see no Upgrade prompts; Settings → Usage has **Downgrade** for paid plans (cheaper plans with their start date, or Free, which needs nothing) and shows a pass waiting to start ("Then Plus from …") |
 | Settings | General / Account / Usage tabs (above). Language and default model follow a signed-in user to every device; theme stays per device |
 | Support | The channels you set on the admin Support page, and a contact form (5 messages per person per day) that lands in the admin Support inbox |
+| Feedback and bugs | **Feedback** in the account menu and on the About page (a 1–5 rating, idea / something I like / a problem / something else, a message); **👍 / 👎** under every saved reply (👎 offers a reason); **Report a bug** with the flag under any reply or in a chat's ••• menu (what went wrong, details, and "Include this conversation", ticked by default). Guests too; 10 a day per person, 30 per network. See [Feedback and bug reports](#feedback-and-bug-reports) |
 
 Design: bone paper + charcoal, one signal red, sharp corners, hairlines; Instrument Serif headlines (gray line + italic line),
 Pixel Operator HB (CC0, bundled in `apps/web/src/assets/fonts`) for labels at 16px and numbers at 32/48px (its native grid, so it stays crisp), JetBrains Mono for code, Hanken Grotesk body, Hind Siliguri / Tiro Bangla for Bangla, pixel-art icons drawn in code.
@@ -91,6 +92,7 @@ password: `pnpm admin:create <email> --reset-password`.
 | Models | Category board (Fast, Smart, Expert, Coding, Guest, Vision) with order and remove; every discovered model under **Not in use** / **In use** with provider, connections, access, tier, context, speed, reliability, intelligence, guardrails, score and status, and one-click category buttons. Expand a model for per-connection health and a **Test** button |
 | Plans | Price, pass length, **weekly allowance** (the 5-hour limit is worked out from it: weekly ÷ 7 ÷ 24 × 5), what users see of their usage (Percent, Tokens, Both or None, with a live preview from the plan's own limits), messages per minute, priority, and **Access**: which efforts (Fast, Smart, Expert, Code effort), Read images, Attach files, web searches and pictures per day. The Visitors card sets the guest allowance |
 | Support | Your support channels (email, WhatsApp, Facebook, contact form on/off) and the inbox: open / closed, private notes, close and reopen. The sidebar shows how many are open |
+| Feedback | Feedback and Bug reports (new / seen / planned / fixed / won't fix, private notes; a bug report opens to the request behind the reply, each provider attempt, and the conversation when included) and Reply ratings (👍 / 👎 per effort and model, the reasons, the latest 👎). The sidebar shows how many are new |
 | Users | Search and filter by status; **Add user** (email + password, made up and shown once if left empty; optional verified phone and plan). The ⋯ menu on each user: give a plan (with the bKash/Nagad/bank payment; it replaces their current plan from now, and Free ends their pass), reset usage, edit details (name, email, phone, verified flags), set a new password (signs them out), sign out everywhere, deactivate / reactivate (can't sign in, nothing deleted), ban for a policy violation (reason, 1/7/30 days or until lifted; a timed ban lifts itself), delete (type the email to confirm; chats, files and sign-ins go, passes/payments/logs stay by id). Admin accounts are protected: turn off admin access first. Every action is in the Audit log |
 | Payments | Payment history: approve or reject submitted transaction IDs. Approving starts the pass now for an upgrade or a first pass; a cheaper plan (or the same plan again) bought during a pass starts when that pass ends (`passStartFor`), and the approval says when. Record a refund you sent back, optionally ending the pass |
 | Payment setup | Your bKash / Nagad / Rocket numbers (personal or merchant), bank details, Bangla QR image, SSLCommerz store details (saved for later), notice and support contact. Live preview of what users see |
@@ -433,6 +435,7 @@ right away as guests (no sign-up). Replies need a connected provider and at leas
 | Upgrade | Plan cards → pay (your bKash/Nagad/bank/QR details from Payment setup) → TrxID → "waiting for review" card, plus payment history. Cheaper plans say "Downgrade to …": bought during a pass, they start when it ends (the pay step says the date). Users on the top plan see no Upgrade prompts; Settings → Usage has **Downgrade** for paid plans (cheaper plans with their start date, or Free, which needs nothing) and shows a pass waiting to start ("Then Plus from …") |
 | Settings | General / Account / Usage tabs (above). Language and default model follow a signed-in user to every device; theme stays per device |
 | Support | The channels you set on the admin Support page, and a contact form (5 messages per person per day) that lands in the admin Support inbox |
+| Feedback and bugs | **Feedback** in the account menu and on the About page (a 1–5 rating, idea / something I like / a problem / something else, a message); **👍 / 👎** under every saved reply (👎 offers a reason); **Report a bug** with the flag under any reply or in a chat's ••• menu (what went wrong, details, and "Include this conversation", ticked by default). Guests too; 10 a day per person, 30 per network. See [Feedback and bug reports](#feedback-and-bug-reports) |
 
 Design: bone paper + charcoal, one signal red, sharp corners, hairlines; Instrument Serif headlines (gray line + italic line),
 Pixel Operator HB (CC0, bundled in `apps/web/src/assets/fonts`) for labels at 16px and numbers at 32/48px (its native grid, so it stays crisp), JetBrains Mono for code, Hanken Grotesk body, Hind Siliguri / Tiro Bangla for Bangla, pixel-art icons drawn in code.
@@ -450,6 +453,7 @@ password: `pnpm admin:create <email> --reset-password`.
 | Models | Category board (Fast, Smart, Expert, Coding, Guest, Vision) with order and remove; every discovered model under **Not in use** / **In use** with provider, connections, access, tier, context, speed, reliability, intelligence, guardrails, score and status, and one-click category buttons. Expand a model for per-connection health and a **Test** button |
 | Plans | Price, pass length, **weekly allowance** (the 5-hour limit is worked out from it: weekly ÷ 7 ÷ 24 × 5), what users see of their usage (Percent, Tokens, Both or None, with a live preview from the plan's own limits), messages per minute, priority, and **Access**: which efforts (Fast, Smart, Expert, Code effort), Read images, Attach files, web searches and pictures per day. The Visitors card sets the guest allowance |
 | Support | Your support channels (email, WhatsApp, Facebook, contact form on/off) and the inbox: open / closed, private notes, close and reopen. The sidebar shows how many are open |
+| Feedback | Feedback and Bug reports (new / seen / planned / fixed / won't fix, private notes; a bug report opens to the request behind the reply, each provider attempt, and the conversation when included) and Reply ratings (👍 / 👎 per effort and model, the reasons, the latest 👎). The sidebar shows how many are new |
 | Users | Search and filter by status; **Add user** (email + password, made up and shown once if left empty; optional verified phone and plan). The ⋯ menu on each user: give a plan (with the bKash/Nagad/bank payment; it replaces their current plan from now, and Free ends their pass), reset usage, edit details (name, email, phone, verified flags), set a new password (signs them out), sign out everywhere, deactivate / reactivate (can't sign in, nothing deleted), ban for a policy violation (reason, 1/7/30 days or until lifted; a timed ban lifts itself), delete (type the email to confirm; chats, files and sign-ins go, passes/payments/logs stay by id). Admin accounts are protected: turn off admin access first. Every action is in the Audit log |
 | Payments | Payment history: approve or reject submitted transaction IDs. Approving starts the pass now for an upgrade or a first pass; a cheaper plan (or the same plan again) bought during a pass starts when that pass ends (`passStartFor`), and the approval says when. Record a refund you sent back, optionally ending the pass |
 | Payment setup | Your bKash / Nagad / Rocket numbers (personal or merchant), bank details, Bangla QR image, SSLCommerz store details (saved for later), notice and support contact. Live preview of what users see |
@@ -697,7 +701,8 @@ looks like math. Prices like "$5 and $10" stay text (`apps/web/src/lib/math.ts`)
 ## VS Code extension
 
 `apps/vscode` is AiKhane's Code workspace inside VS Code (and Cursor, Windsurf, VSCodium, VS Code Insiders): a
-panel in the activity bar, for every account including Free. It can't reach Chat, images, Settings or payments.
+panel in the activity bar, for every account including Free, with a **coding agent** that reads the project, edits
+files and runs commands. It can't reach Chat, images, Settings or payments.
 
 **Connecting (like Figma's desktop sign-in).** No password is typed in the editor, and no token is ever in a link.
 
@@ -723,17 +728,69 @@ Better Auth's `get-session` and `sign-out`. Everything else answers `forbidden`:
 billing, support, the device list, name, password, email, account deletion. The website can't be signed in with an
 editor's token, and `/api/connect/start` refuses one.
 
+**The coding agent.** Every message from the panel goes to the agent. A reply can carry actions, which the
+extension runs and answers with their results, step after step, until a reply has none (the task is done), the
+person rejects something or presses Stop, or 25 steps have passed (**Continue** goes on). Three modes, in the
+message box's toolbar:
+
+| Mode | Edits | Commands |
+|---|---|---|
+| **Ask before edits** (default) | Each edit goes into the editor's copy of the file (not saved) and a diff opens with the file itself on the right: keep it all, revert parts with the diff's arrows, or type changes of your own, then **Accept** (saves what's there) or **Reject** (puts the file back). Accepting a changed version tells the agent so | Wait for **Run** / **Don't run** |
+| **Edit automatically** | Saved at once. Each edit has **Review** (the diff) and **Undo** | Routine ones run straight away: tests, builds, lint and type checks, the project's dev server, `git status` / `diff` / `log`, version checks (one plain command, no `&&`, pipes or redirects). Others wait for **Run** / **Don't run** |
+| **Plan** | None: only read, list, search and problems. The reply is a numbered plan; **Start** carries it out, asking before edits or editing automatically | None |
+
+After a run, **Changed N files** offers **Review** (each file's diff from before the run) and **Undo all**. Undo,
+Undo all and partly kept edits are told to the agent with the next message. A rejected edit or a command not run
+stops the run: the agent waits for what the person wants instead.
+
+The actions are text in the reply, so every model behind the router can use them (no provider tool calling):
+`<read path="…" lines="401-800"/>`, `<list path="…"/>`, `<search query="…" path="…"/>`, `<problems path="…"/>`,
+`<edit path="…">` with `<<<<<<< SEARCH` / `=======` / `>>>>>>> REPLACE` blocks, `<write path="…">whole file</write>`
+and `<run>command</run>` (`<run background="true">` for a dev server or watcher), and `<stop>command</stop>` to stop what it started (`<stop/>`: all of it; the project description lists what's running). Small models that write their own tool-call habit (`<tool_call><function=read_file>…` or
+`<tool_call>{"name": …}`) are understood too. The results go back as the next message, `<results>` with a reminder of
+the task (early messages can drop out of the model's view) and notes such as "The user undid your change to …". The
+parser, edit matching (exact, then ignoring trailing spaces, then ignoring indentation, which it then fixes), results
+and the website's display are `packages/shared/src/agent.ts`; the prompt is `AGENT_PROMPT` and `agentInstructions`
+in `packages/core/src/coding.ts`; the extension's side is `apps/vscode/src/agent/` (`runner.ts` runs actions,
+`changes.ts` edits / diffs / undo, `workspace.ts` paths and reading, `commands.ts` commands).
+
+The API takes `agent: { mode, project }` with `mode: "code"` only: the agent's prompt replaces the Code workspace
+prompt, `project` (folder, top-level files, package.json scripts, the open file; 4,000 characters at most) goes into
+the instructions, and "Ask for a file" and Bangla two-step answers are off (both would break actions). Identity and
+language checks look only at what the person wrote, not at results. On the website, agent chats show each action as
+a short line ("› Edit `src/cart.js`") and results-only messages aren't shown.
+
+**What the agent can touch.** Paths resolve inside the open folder only (with several folders open, the first part
+of the path names the folder): never outside it, never through a link that leads out of it, never `.git`, never a
+secret file (below). Files are read as the editor has them, unsaved changes included; 400 lines a read, files over
+1 MB refused. Searches skip `node_modules`, `dist`, `build` and similar. Commands run in the project folder (cmd.exe
+on Windows, /bin/sh elsewhere) with no input, `CI=true` (test runners run once instead of watching), up to 2 minutes,
+stopped with their child processes on Stop; the full output is in the **AiKhane** output channel and the agent gets
+the start and the end of it. A command that doesn't end by itself (a dev server, a preview, a watcher:
+`<run background="true">`, or recognised from the command, like `npm run dev`, `next dev`, `vite`, `flask run`) runs
+in its own terminal instead (**AiKhane: npm run dev**), where the person sees it and can type to it. The agent waits
+until it looks up (a local address, "ready", "listening"; 30 seconds at most) and gets the output so far; it keeps
+running after the run. Its card has **Show terminal** and **Stop**; closing the terminal, Ctrl+C in it, or closing
+the editor stops it too (`apps/vscode/src/agent/servers.ts`). Commands that can reach beyond the task (stopping
+programs by name, recursive deletes, `git push` / `reset --hard` / `clean`, publishing, deploying, `sudo`, piping a
+download into a shell, dropping a database) always ask, with a warning, in every mode; the agent is told to stop
+things with `<stop>`, never by killing processes (`commandRisk` in `apps/vscode/src/agent/clip.ts`).
+
+**Usage.** Each step is a message with the whole conversation so far, so a task of several steps costs several
+messages' tokens (times the effort's multiplier). On Free, an Expert run reaches the 5-hour limit after about two
+steps; Fast goes further.
+
 **In the editor**
 
 | | |
 |---|---|
-| Panel | Code chats (the same list as the website's Code workspace) and Markdown replies. The message box holds the attached code, the message, and a toolbar: **+** (add the selected code, the current file, or a file from the workspace; secret files aren't listed), the model, and Send (Stop while a reply is coming). No usage meters: when 10% or less of the 5-hour or weekly limit is left, a notice above the message box says how much, with a live countdown to the reset and its time; once used up it says so, and a message that was refused stays in the box |
+| Panel | Code chats (the same list as the website's Code workspace), Markdown replies and the agent's steps as cards (each read, search, edit, command, with its result and buttons). The message box holds the attached code, the message, and a toolbar: **+** (add the selected code, the current file, or a file from the workspace; secret files aren't listed), the mode, the model, and Send (Stop while AiKhane works). No usage meters: when 10% or less of the 5-hour or weekly limit is left, a notice above the message box says how much, with a live countdown to the reset and its time; once used up it says so, and a message that was refused stays in the box |
 | Code blocks | **Copy**, **Insert** (at the cursor, replacing the selection), **Apply** (replaces the code the question was about; a diff first, then Apply / Discard) |
 | Right-click code | **Ask AiKhane about this** (the selection, with file name and lines) |
 | Right-click a file | **Explain this file with AiKhane** |
 | Light bulb on an error | **Fix with AiKhane** (the problem and 20 lines around it) |
 
-Only what the person picks is sent, capped at 24,000 characters. Secret files are never read: `.env` and
+What the person attaches is capped at 24,000 characters. Secret files are never read, attached or changed: `.env` and
 `.env.*` (templates like `.env.example` are fine), `.dev.vars`, keys and certificates (`.pem`, `.key`, `.p12`,
 `.pfx`, `id_rsa`…), `credentials` / `secrets` files, `.npmrc`, `.netrc` (`isSecretFile` in `apps/vscode/src/message.ts`).
 
@@ -742,7 +799,7 @@ Only what the person picks is sent, capped at 24,000 characters. Secret files ar
 ```bash
 pnpm dev:vscode      # builds the extension and opens a VS Code window running it
                      # (AIKHANE_EDITOR=cursor pnpm dev:vscode for Cursor)
-pnpm --filter ./apps/vscode test   # PKCE, codes, the event stream reader, secret files, message building
+pnpm --filter ./apps/vscode test   # PKCE, codes, events, secret files, the agent's parser, edits, results and paths
 pnpm --filter ./apps/vscode typecheck
 ```
 
@@ -765,7 +822,10 @@ built by esbuild (`build.mjs`). Publishing to the Marketplace and Open VSX comes
 | `GET` | `/api/me/usage` | The Usage tab: windows, this week by effort, pace forecast, efforts with multipliers, features, tools |
 | `GET` | `/api/support` | The support channels you filled in (no login needed) |
 | `POST` | `/api/support/messages` | `{ name, email, subject, body }` → the admin Support inbox (any session, guests too; 5 a day) |
-| `POST` | `/api/chat` | `{ mode?, modelId, content, tool?, incognito?, attachmentIds?, images?, conversationId?, history? }` (`mode`: `chat` (default) or `code`; `modelId: "code"`, the Code effort, only with `mode: "code"` and only on plans that include it: `model_locked` with `upgradeTo` otherwise) → server-sent events (`meta`, `notice`, `sources`, `thinking` (once: the model is thinking; its text is never sent), `delta`, `image`, `file` (a file the model made: stored, or inline in incognito; see [Files from chats](#files-from-chats)), `done`, `error`). `attachmentIds`: files uploaded for this message; `images`: inline PNG/JPEG/WebP/GIF data URLs (signed-in API clients; guests can't attach). `notice` lists files the model couldn't use as they were |
+| `POST` | `/api/feedback` | `{ category: idea \| like \| problem \| other, rating?: 1–5, message, page?, language? }` → Admin → Feedback (any session, guests too; 10 a day per person and 30 per network, with bug reports) |
+| `POST` | `/api/feedback/bugs` | `{ reason: wrong \| format \| stopped \| error \| slow \| other, details, conversationId?, messageId?, includeChat, transcript?, errorText?, page? }`: finds the request behind the reply by its message id and, with `includeChat`, keeps the last 30 messages up to it (`transcript` for chats that aren't saved). Only the person's own chat and reply are linked |
+| `PUT` | `/api/messages/:id/rating` | `{ thumb: "up" \| "down" \| null, reason? }` on the person's own saved reply; `GET /api/conversations/:id` returns each reply's `rating` |
+| `POST` | `/api/chat` | `{ mode?, modelId, content, tool?, incognito?, attachmentIds?, images?, conversationId?, history?, agent? }` (`agent: { mode: "ask" \| "auto" \| "plan", project? }`: the coding agent, Code workspace only; see [VS Code extension](#vs-code-extension)) (`mode`: `chat` (default) or `code`; `modelId: "code"`, the Code effort, only with `mode: "code"` and only on plans that include it: `model_locked` with `upgradeTo` otherwise) → server-sent events (`meta`, `notice`, `sources`, `thinking` (once: the model is thinking; its text is never sent), `delta`, `image`, `file` (a file the model made: stored, or inline in incognito; see [Files from chats](#files-from-chats)), `done`, `error`). `attachmentIds`: files uploaded for this message; `images`: inline PNG/JPEG/WebP/GIF data URLs (signed-in API clients; guests can't attach). `notice` lists files the model couldn't use as they were |
 | `POST` | `/api/attachments` | Multipart `file` + `draftId` (one id per message being written): checks size, real type and the per-message count, stores the file in R2 and returns `{ id, name, kind, readable, … }`. Errors: `file_too_large`, `too_many_files`, `file_type_not_allowed`, `file_unreadable`; guests get `forbidden` + `signupRequired` |
 | `DELETE` | `/api/attachments/:id` | Removes a file that wasn't sent |
 | `GET` | `/api/attachments/:id` | A file the user sent (owner only). Images inline; everything else downloads (`?download=1` forces it) |
@@ -781,6 +841,23 @@ built by esbuild (`build.mjs`). Publishing to the Marketplace and Open VSX comes
 | `GET` | `/api/billing/payments` | The user's own payments and their status |
 
 Errors are always `{ "error": { "code", "message" } }`. The codes are listed in `packages/shared`.
+
+### Feedback and bug reports
+
+People tell you what they think in three ways, all in Admin → **Feedback** (`apps/admin/src/pages/Feedback.tsx`):
+
+- **Feedback** (account menu, About page): a rating, a kind and a message, with the page, device and language.
+- **Bug reports** (the flag under a reply, a chat's ••• menu): what went wrong and details. A report about a reply
+  links the request behind it: the request log keeps each reply's message id (`request_log.messageId`), so the admin
+  sees the effort, provider, model, timing and every provider attempt with its error. "Include this conversation"
+  (ticked by default) keeps the messages up to that reply: from the database for saved chats, from the screen for
+  guest and incognito chats. The error the person saw is kept too.
+- **Reply ratings** (👍 / 👎 under saved replies): one per person and reply, with the effort, model and provider that
+  answered (no message text), counted per model in Reply ratings.
+
+Everyone can send them, guests included (10 a day per person, 30 per network). Deleting an account deletes its
+feedback and bug reports and unlinks its ratings (`forgetFeedback` in `packages/server/src/services/accounts.ts`);
+guests' feedback isn't tied to their temporary account and stays. The Privacy Policy says all of this.
 
 ### Continue with Google
 

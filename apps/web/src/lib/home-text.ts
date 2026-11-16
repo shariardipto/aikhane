@@ -102,6 +102,14 @@ const en = {
       { title: "Does it understand Bangla?", body: "Yes. Ask in Bangla, English or a mix of both." },
     ] as Item[],
   },
+  feedback: {
+    kicker: "Feedback",
+    soft: "Tell us what",
+    italic: "you think.",
+    body: "Ideas, things you like, problems: we read every message, and they shape what we build next.",
+    button: "Send feedback",
+    bug: "Something not working in a chat? Press the flag under any reply.",
+  },
   cta: { soft: "Ready when", italic: "you are.", body: "No sign-up. Just ask.", button: "Start chatting" },
   footer: {
     tagline: "Every AI, right here.",
@@ -213,6 +221,14 @@ const bn: HomeText = {
       { title: "বাংলা বোঝে?", body: "হ্যাঁ। বাংলায়, ইংরেজিতে বা দুটো মিলিয়ে প্রশ্ন করো।" },
     ],
   },
+  feedback: {
+    kicker: "মতামত",
+    soft: "তোমার মতামত",
+    italic: "জানাও।",
+    body: "আইডিয়া, যা ভালো লাগছে, বা কোনো সমস্যা: আমরা প্রতিটি মেসেজ পড়ি, আর এগুলো থেকেই ঠিক করি এরপর কী বানাব।",
+    button: "মতামত পাঠাও",
+    bug: "চ্যাটে কিছু ঠিকমতো কাজ করছে না? যেকোনো উত্তরের নিচের পতাকা চিহ্নে চাপ দাও।",
+  },
   cta: { soft: "তুমি প্রস্তুত হলে,", italic: "আমরাও প্রস্তুত।", body: "সাইন আপও লাগবে না। শুধু জিজ্ঞেস করো।", button: "চ্যাট শুরু করো" },
   footer: {
     tagline: "সব AI, এইখানে।",
@@ -237,7 +253,7 @@ export const HOME_TEXT: Record<Lang, HomeText> = { en, bn };
  * (the Liberation War), kept to dates nobody disputes and naming no one, so it stays neutral.
  */
 export const DEMO_ANSWER = {
-  lead: "নয় মাসের মুক্তিযুদ্ধের মধ্য দিয়ে বাংলাদেশ স্বাধীন হয়।",
+  lead: "দীর্ঘ নয় মাসের মুক্তিযুদ্ধের মধ্য দিয়ে ১৯৭১ সালে বাংলাদেশ স্বাধীন হয়।",
   steps: [
     "২৬ মার্চ স্বাধীনতার ঘোষণা আসে, শুরু হয় মুক্তিযুদ্ধ।",
     "মুক্তিযোদ্ধা আর সাধারণ মানুষ মিলে দেশজুড়ে লড়াই করেন।",

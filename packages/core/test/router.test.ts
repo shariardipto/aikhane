@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { openChatStream, type KeyFailure, type KeyCandidate } from "../src/index.ts";
+import { classifyFailure, clearBusyModels, openChatStream, type KeyFailure, type KeyCandidate } from "../src/index.ts";
 import { collect, key, okStream, route } from "./helpers.ts";
 
 const NOW = new Date("2026-11-10T12:00:00Z");
@@ -28,6 +28,58 @@ function setup(responses: Record<string, () => Response | Promise<Response>>) {
     },
   };
 }
+
+// OpenRouter's 429s, as they come: one model's host busy, the account's per-minute limit, the free daily cap.
+const UPSTREAM_BUSY =
+  '{"error":{"message":"Provider returned error","code":429,"metadata":{"raw":"google/gemma-4-31b-it:free is temporarily rate-limited upstream. Please retry shortly, or add your own key","provider_name":"Google AI Studio"}}}';
+const PER_MINUTE = '{"error":{"message":"Rate limit exceeded: free-models-per-min. ","code":429,"metadata":{"headers":{"X-RateLimit-Limit":"20"}}}}';
+const PER_DAY = '{"error":{"message":"Rate limit exceeded: free-models-per-day. Add 10 credits to unlock 1000 free model requests per day","code":429}}';
+
+describe("a model busy upstream", () => {
+  it("is told apart from the key's own limits", () => {
+    expect(classifyFailure(429, UPSTREAM_BUSY)).toBe("model_busy");
+    expect(classifyFailure(429, PER_MINUTE)).toBe("rate_limited");
+    expect(classifyFailure(429, PER_DAY)).toBe("quota");
+  });
+
+  it("doesn't rest the key: the next model on the same key answers, and the busy one goes last for a while", async () => {
+    clearBusyModels();
+    const asked: string[] = [];
+    const fetchMock = vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
+      const model = (JSON.parse(String(init?.body)) as { model: string }).model;
+      asked.push(model);
+      return model === "gemma" ? new Response(UPSTREAM_BUSY, { status: 429 }) : okStream("hi");
+    });
+    const shared = key("or1"); // one OpenRouter key for every model, as in a free setup
+    const failures: KeyFailure[] = [];
+    const options = {
+      decryptKey: async (k: KeyCandidate) => k.encryptedKey,
+      reporter: { failure: (_k: KeyCandidate, f: KeyFailure) => void failures.push(f) },
+      fetch: fetchMock as unknown as typeof fetch,
+      now: () => NOW,
+      random: () => 0,
+      request: { messages: [{ role: "user" as const, content: "hi" }] },
+    };
+    const routes = () => [
+      route("g", [shared], { providerId: "openrouter", upstreamModel: "gemma" }),
+      route("n", [shared], { providerId: "openrouter", upstreamModel: "nemotron" }),
+    ];
+
+    const first = await openChatStream({ ...options, routes: routes() });
+    expect(first.ok && first.route.upstreamModel).toBe("nemotron");
+    expect(asked).toEqual(["gemma", "nemotron"]);
+    expect(first.attempts.map((a) => a.kind)).toEqual(["model_busy", "ok"]);
+    expect(failures).toEqual([]); // nothing reported against the key
+    expect(shared.cooldownUntil).toBeNull();
+    expect(shared.consecutiveFailures).toBe(0);
+
+    asked.length = 0;
+    const second = await openChatStream({ ...options, routes: routes() });
+    expect(second.ok).toBe(true);
+    expect(asked).toEqual(["nemotron"]); // the busy model waits its turn
+    clearBusyModels();
+  });
+});
 
 describe("openChatStream", () => {
   it("streams from the first healthy key", async () => {

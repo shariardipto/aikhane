@@ -499,7 +499,7 @@ function DeleteAccountDialog({
           <Button type="button" variant="outline" onClick={onClose}>
             {t("cancel")}
           </Button>
-          <Button type="submit" variant="red" loading={busy} disabled={(hasPassword && !password) || reauth}>
+          <Button type="submit" variant="red" compact loading={busy} disabled={(hasPassword && !password) || reauth}>
             {t("deleteAccountConfirm")}
           </Button>
         </div>

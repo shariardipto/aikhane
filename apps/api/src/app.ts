@@ -11,6 +11,7 @@ import { conversationRoutes } from "./routes/conversations.ts";
 import { deviceRoutes } from "./routes/devices.ts";
 import { meRoutes } from "./routes/me.ts";
 import { supportRoutes } from "./routes/support.ts";
+import { feedbackRoutes, messageRoutes } from "./routes/feedback.ts";
 import { modelsRoutes } from "./routes/models.ts";
 
 /**
@@ -79,6 +80,8 @@ export function createApp() {
   app.route("/api/attachments", attachmentRoutes);
   app.route("/api/billing", billingRoutes);
   app.route("/api/support", supportRoutes);
+  app.route("/api/feedback", feedbackRoutes);
+  app.route("/api/messages", messageRoutes);
   app.route("/api/devices", deviceRoutes);
   app.route("/api/connect", connectRoutes);
 

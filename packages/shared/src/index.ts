@@ -3,6 +3,7 @@
  * Keep this file free of runtime-specific code so any client can import it.
  */
 import { z } from "zod";
+import { AGENT_MODES } from "./agent.ts";
 
 export * from "./payments.ts";
 export * from "./files.ts";
@@ -78,6 +79,12 @@ export const ChatRequestSchema = z
     modelId: z.string().min(1),
     /** May be empty when the message is only files. */
     content: z.string().trim().max(32_000),
+    /**
+     * The coding agent (the VS Code extension; Code workspace only): the reply may use the agent's actions
+     * (see ./agent.ts) and `content` may start with the results of the last ones. `project` describes the open
+     * folder (name, top-level files, the open file), at most 4,000 characters.
+     */
+    agent: z.object({ mode: z.enum(AGENT_MODES), project: z.string().max(4_000).optional() }).optional(),
     /** Files uploaded with POST /api/attachments for this message (signed-in users). */
     attachmentIds: z.array(z.string().min(1).max(64)).max(50).optional(),
     /** Images sent inline as data URLs (signed-in API clients; stored like uploads). Guests can't attach anything. */
@@ -391,6 +398,8 @@ export interface ConversationMessage {
   sources?: WebSource[];
   modelId: string | null;
   createdAt: string;
+  /** Replies: the person's 👍 / 👎 on it. */
+  rating?: "up" | "down";
 }
 
 export const EFFORTS = ["fast", "smart", "expert"] as const;
@@ -440,3 +449,54 @@ export const SupportMessageSchema = z.object({
   subject: z.string().trim().min(1, "Add a subject.").max(200, "Keep the subject under 200 characters."),
   body: z.string().trim().min(10, "Tell us a little more (at least 10 characters).").max(5000, "Keep your message under 5,000 characters."),
 });
+
+// ── Feedback, bug reports and reply ratings ──
+
+/** Feedback's kinds (Feedback in the account menu and on the About page). */
+export const FEEDBACK_CATEGORIES = ["idea", "like", "problem", "other"] as const;
+/** What went wrong, in a bug report. */
+export const BUG_REASONS = ["wrong", "format", "stopped", "error", "slow", "other"] as const;
+/** Why a reply got 👎 (optional). */
+export const DOWN_REASONS = ["wrong", "unhelpful", "format", "language", "unsafe", "other"] as const;
+export type FeedbackCategory = (typeof FEEDBACK_CATEGORIES)[number];
+export type BugReason = (typeof BUG_REASONS)[number];
+export type DownReason = (typeof DOWN_REASONS)[number];
+
+/** POST /api/feedback (anyone with a session, guests too; a few a day). */
+export const FeedbackRequestSchema = z.object({
+  category: z.enum(FEEDBACK_CATEGORIES),
+  rating: z.number().int().min(1).max(5).optional(),
+  message: z.string().trim().min(3, "Tell us a little more.").max(4000, "Keep it under 4,000 characters."),
+  page: z.string().max(200).optional(),
+  language: z.enum(["en", "bn"]).optional(),
+});
+
+/**
+ * POST /api/feedback/bugs: about a reply (messageId) or a chat (conversationId), or neither. includeChat adds the
+ * messages up to the reply: from the database for saved chats, from `transcript` for chats that aren't saved
+ * (guests, incognito).
+ */
+export const BugReportSchema = z
+  .object({
+    reason: z.enum(BUG_REASONS),
+    details: z.string().trim().max(4000, "Keep it under 4,000 characters.").default(""),
+    conversationId: z.string().min(1).max(64).optional(),
+    messageId: z.string().min(1).max(64).optional(),
+    includeChat: z.boolean().default(true),
+    transcript: z
+      .array(z.object({ role: z.enum(["user", "assistant"]), content: z.string().max(8000) }))
+      .max(40)
+      .optional(),
+    errorText: z.string().max(1000).optional(),
+    page: z.string().max(200).optional(),
+    language: z.enum(["en", "bn"]).optional(),
+  })
+  .refine((b) => b.reason !== "other" || b.details.length >= 3, { message: "Tell us what went wrong.", path: ["details"] });
+
+/** PUT /api/messages/:id/rating: 👍 / 👎 on a saved reply, or null to take it back. */
+export const RatingSchema = z.object({
+  thumb: z.enum(["up", "down"]).nullable(),
+  reason: z.enum(DOWN_REASONS).optional(),
+});
+
+export * from "./agent.ts";

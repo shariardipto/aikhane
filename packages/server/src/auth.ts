@@ -5,7 +5,7 @@ import { admin, anonymous, bearer, captcha, phoneNumber } from "better-auth/plug
 import type { PrismaClient } from "@repo/db";
 import { BRAND } from "@repo/shared";
 import { splitList, type AppBindings } from "./env.ts";
-import { deleteStoredFiles, storedFileKeys } from "./services/accounts.ts";
+import { deleteStoredFiles, forgetFeedback, storedFileKeys } from "./services/accounts.ts";
 import { carryOverUsage, rememberUsage } from "./services/deleted-usage.ts";
 import { enforceDeviceLimit, requestPlace } from "./services/devices.ts";
 import { createSmsSender } from "./sms.ts";
@@ -60,6 +60,7 @@ export function createAuth(env: AppBindings, prisma: PrismaClient) {
         afterDelete: async (user) => {
           // Unsent drafts have no message to cascade from; then the stored copies.
           await prisma.attachment.deleteMany({ where: { userId: user.id } });
+          await prisma.$transaction(forgetFeedback(prisma, user.id));
           await deleteStoredFiles(env.FILES, filesToDelete.get(user.id) ?? []);
           filesToDelete.delete(user.id);
         },

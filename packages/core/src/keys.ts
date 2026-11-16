@@ -20,6 +20,7 @@ export interface KeyCandidate {
 
 export type FailureKind =
   | "rate_limited" // 429: slow down, try another key
+  | "model_busy" // 429 for one model only (OpenRouter: "…is temporarily rate-limited upstream"): the key is fine, try the next model
   | "quota" // daily/monthly quota or credits used up: rest the key longer
   | "auth" // key revoked, banned or wrong: take it out of the pool
   | "region" // provider refuses requests from this server's location (not the key's fault)
@@ -59,14 +60,19 @@ export function pickKey(keys: readonly KeyCandidate[], now: Date, random: () => 
   return pool[pool.length - 1];
 }
 
-const QUOTA_PATTERN = /quota|insufficient_quota|billing|credits|exhausted|per day|daily limit/i;
+const QUOTA_PATTERN = /quota|insufficient_quota|billing|credits|exhausted|per[ -]day|daily limit/i;
+/**
+ * A 429 about one model's upstream host, not this key's account (OpenRouter passes these on with the host's name).
+ * Every key would get it for that model, and the key still serves every other model.
+ */
+const MODEL_BUSY_PATTERN = /rate-limited upstream|"provider_name"/i;
 /** A 403 that means the key itself is bad, not just refused for one model. */
 const KEY_INVALID_PATTERN =
   /invalid[ _-]?api[ _-]?key|api key (is )?(not valid|invalid)|incorrect api key|unauthenticated|authentication failed|revoked|suspended|banned|deactivated|disabled (api )?key|key (is )?(expired|disabled)/i;
 const REGION_PATTERN = /location is not supported|not available in your (country|region)|unsupported_country|unsupported region/i;
 
 export function classifyFailure(status: number, bodyText: string): FailureKind {
-  if (status === 429) return QUOTA_PATTERN.test(bodyText) ? "quota" : "rate_limited";
+  if (status === 429) return QUOTA_PATTERN.test(bodyText) ? "quota" : MODEL_BUSY_PATTERN.test(bodyText) ? "model_busy" : "rate_limited";
   if (status === 402) return "quota";
   if (status === 401) return "auth";
   if (status === 403) return REGION_PATTERN.test(bodyText) ? "region" : KEY_INVALID_PATTERN.test(bodyText) ? "auth" : "forbidden";
@@ -78,7 +84,7 @@ export function classifyFailure(status: number, bodyText: string): FailureKind {
 
 /** Failures that are the key's fault (or the provider's) and should rest the key. */
 export function penalizesKey(kind: FailureKind): boolean {
-  return kind !== "not_found" && kind !== "forbidden" && kind !== "bad_request" && kind !== "region";
+  return kind !== "not_found" && kind !== "forbidden" && kind !== "bad_request" && kind !== "region" && kind !== "model_busy";
 }
 
 /** Failures worth retrying on another key of the same provider. */

@@ -15,6 +15,7 @@ const GROUP: Record<string, { name: string; color: string; note: string }> = {
 };
 const KIND: Record<string, string> = {
   rate_limited: "Rate limited",
+  model_busy: "Model busy upstream",
   quota: "Quota used up",
   auth: "Key refused",
   forbidden: "Model not allowed",

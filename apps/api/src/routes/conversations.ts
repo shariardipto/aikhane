@@ -123,6 +123,12 @@ conversationRoutes.get("/:id", async (c) => {
       })
     ).map((a) => a.id),
   );
+  // The person's 👍 / 👎 on the replies.
+  const ratings = new Map(
+    (await c.var.prisma.messageRating.findMany({ where: { conversationId: conversation.id, userId: user.id }, select: { messageId: true, thumb: true } })).map(
+      (r) => [r.messageId, r.thumb === "UP" ? ("up" as const) : ("down" as const)],
+    ),
+  );
   const messages: ConversationMessage[] = conversation.messages.map((m) => ({
     id: m.id,
     role: m.role === "USER" ? "user" : "assistant",
@@ -131,6 +137,7 @@ conversationRoutes.get("/:id", async (c) => {
     ...(Array.isArray(m.sources) && m.sources.length ? { sources: m.sources as unknown as WebSource[] } : {}),
     modelId: m.modelId,
     createdAt: m.createdAt.toISOString(),
+    ...(ratings.has(m.id) ? { rating: ratings.get(m.id) } : {}),
   }));
   return c.json({
     conversation: {

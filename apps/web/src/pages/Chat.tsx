@@ -15,9 +15,14 @@ import {
   type WebSource,
   extensionOf,
   outputType,
+  agentReplyMarkdown,
   replyWithoutFiles,
   splitReply,
+  visibleUserText,
+  DOWN_REASONS,
+  type DownReason,
 } from "@repo/shared";
+import { BugReportDialog, type BugTarget } from "../components/FeedbackDialogs.tsx";
 import { Markdown } from "../components/Markdown.tsx";
 import { ModelPicker } from "../components/ModelPicker.tsx";
 import { BrandMark } from "../components/BrandMark.tsx";
@@ -25,13 +30,13 @@ import { CODE_ART, GHOST_ART, Icon, PERSON, PixelArt, PixelLoader, type IconName
 import { PlusMenu, type MenuTool } from "../components/PlusMenu.tsx";
 import { chatPath } from "../components/Sidebar.tsx";
 import { Button, Callout, cx, Headline, IconButton, Label, useToast } from "../components/ui.tsx";
-import { ApiError } from "../lib/api.ts";
+import { api, ApiError } from "../lib/api.ts";
 import { downloadAttachment, fileExtension, fmtBytes, newDraftId, removeAttachment, uploadAttachment } from "../lib/attachments.ts";
 import { ensureSession } from "../lib/auth.ts";
 import { streamChat } from "../lib/chat-stream.ts";
 import { fmtUntil } from "../lib/format.ts";
 import { shrinkImageFile, useAttachmentUrl } from "../lib/images.ts";
-import { useI18n } from "../lib/i18n.tsx";
+import { useI18n, type MessageKey } from "../lib/i18n.tsx";
 import { useConversation, useConversations, useHasSession, useIsTopPlan, useMe, useModels } from "../lib/queries.ts";
 
 /** A file shown in a message: sent from this tab (with a local preview) or loaded from the server. */
@@ -68,6 +73,8 @@ interface UIMessage {
   error?: string;
   /** Files the model made, by the name in its block: stored (saved chats) or in memory (incognito). */
   outputs?: Record<string, MadeFile>;
+  /** The person's 👍 / 👎 on this reply. */
+  rating?: "up" | "down";
 }
 
 /** A file the model made, once the server has built it. */
@@ -117,14 +124,21 @@ const toFile = (a: AttachmentInfo): MessageFile => ({
   kind: a.kind,
   expired: a.expired,
 });
+/**
+ * Chats from the VS Code extension's coding agent: the results the editor sent back (file contents, command
+ * output) aren't shown, and each action shows as a short line ("› Edit src/app.ts") instead of its markup.
+ */
+const agentShown = (m: ConversationMessage): string | null => (m.role === "user" ? visibleUserText(m.content) : agentReplyMarkdown(m.content));
+
 const toUI = (m: ConversationMessage): UIMessage => ({
   id: m.id,
   role: m.role,
-  content: m.content,
+  content: agentShown(m) ?? "",
   files: m.attachments?.map(toFile),
   sources: m.sources,
   modelId: m.modelId,
   status: "done",
+  rating: m.rating,
 });
 
 /** base64 → a Blob URL (incognito files live only in the open tab). */
@@ -241,7 +255,8 @@ export function Chat({ onOpenMenu, mode = "chat", incognito = false }: { onOpenM
 
   const conv = useConversation(id && id !== ownConvRef.current ? id : undefined);
   useEffect(() => {
-    if (conv.data && conv.data.conversation.id === id && ownConvRef.current !== id) setMessages(conv.data.messages.map(toUI));
+    if (conv.data && conv.data.conversation.id === id && ownConvRef.current !== id)
+      setMessages(conv.data.messages.filter((m) => agentShown(m) !== null).map(toUI));
   }, [conv.data, id]);
 
   // Opening a saved chat picks the model it was last using (when the plan still has it); after that the
@@ -302,6 +317,38 @@ export function Chat({ onOpenMenu, mode = "chat", incognito = false }: { onOpenM
 
   const patchLast = (patch: (m: UIMessage) => UIMessage) =>
     setMessages((ms) => (ms.length && ms[ms.length - 1]!.role === "assistant" ? [...ms.slice(0, -1), patch(ms[ms.length - 1]!)] : ms));
+
+  // 👍 / 👎 (saved replies) and Report a bug (every reply).
+  const [reporting, setReporting] = useState<BugTarget | null>(null);
+  const saved = !isGuest && !incognito;
+  const rate = async (messageId: string, thumb: "up" | "down" | null, reason?: DownReason) => {
+    setMessages((ms) => ms.map((x) => (x.id === messageId ? { ...x, rating: thumb ?? undefined } : x)));
+    try {
+      await api(`/api/messages/${encodeURIComponent(messageId)}/rating`, { method: "PUT", body: { thumb, ...(reason ? { reason } : {}) } });
+    } catch (err) {
+      toast.show((err as Error).message, "red");
+    }
+  };
+  const replyActions = (m: UIMessage): ReplyActions | undefined => {
+    if (m.role !== "assistant" || m.status === "streaming") return undefined;
+    // A reply only has its real id once the server sent it ("a-…" until then).
+    const real = !m.id.startsWith("a-");
+    return {
+      rateable: saved && real && m.status === "done" && Boolean(m.content),
+      onRate: (thumb, reason) => void rate(m.id, thumb, reason),
+      onReport: () => {
+        const upTo = messages.slice(0, messages.findIndex((x) => x.id === m.id) + 1);
+        setReporting({
+          conversationId: saved ? (id ?? null) : null,
+          messageId: real ? m.id : null,
+          // Not saved (guest, incognito): what's on the screen, up to this reply.
+          ...(saved ? {} : { transcript: upTo.filter((x) => x.content).map((x) => ({ role: x.role, content: x.content.slice(0, 8000) })) }),
+          ...(m.status === "error" ? { errorText: m.error || t("genericError") } : {}),
+        });
+      },
+    };
+  };
+  const bugDialog = <BugReportDialog target={reporting} onClose={() => setReporting(null)} />;
 
   /** The API's "no" for a file, as a friendly message (limits are never spelled out). */
   const fileError = useCallback(
@@ -412,6 +459,8 @@ export function Chat({ onOpenMenu, mode = "chat", incognito = false }: { onOpenM
             signal: controller.signal,
             onEvent: (e) => {
               if (e.type === "meta") {
+                // The reply's real id: 👍 / 👎 and bug reports refer to it.
+                patchLast((m) => ({ ...m, id: e.messageId }));
                 if (!e.conversationId) return; // guest: nothing saved, stay on /chat
                 if (!id && !ownConvRef.current) {
                   ownConvRef.current = e.conversationId;
@@ -674,6 +723,7 @@ export function Chat({ onOpenMenu, mode = "chat", incognito = false }: { onOpenM
   if (incognito) {
     return (
       <div className="flex h-full min-h-0 flex-col bg-page">
+        {bugDialog}
         <header className="flex h-14 shrink-0 items-center gap-2.5 border-b border-line px-3 md:px-6">
           <Icon name="ghost" size={2} className="text-ink" />
           <h1 className="caps text-ink">{t("incognito")}</h1>
@@ -706,7 +756,7 @@ export function Chat({ onOpenMenu, mode = "chat", incognito = false }: { onOpenM
               <div className="mx-auto flex max-w-3xl flex-col gap-8 px-4 py-8 md:px-6">
                 {messages.map((m) => (
                   <div key={m.id} data-message-id={m.id}>
-                    <MessageView m={m.modelName || !m.modelId ? m : { ...m, modelName: names.get(m.modelId) }} />
+                    <MessageView m={m.modelName || !m.modelId ? m : { ...m, modelName: names.get(m.modelId) }} actions={replyActions(m)} />
                   </div>
                 ))}
                 {blocker && <BlockerView blocker={blocker} onRetry={retry} resetsIn={(iso) => fmtUntil(iso, lang)} toolName={toolName} topPlan={topPlan} />}
@@ -721,6 +771,7 @@ export function Chat({ onOpenMenu, mode = "chat", incognito = false }: { onOpenM
 
   return (
     <div className="flex h-full min-h-0 flex-col">
+      {bugDialog}
       {/* Top bar: menu (phones), the chat's title, and on the right the incognito switch (Chat) or a label. */}
       <header className="flex h-14 shrink-0 items-center gap-2 border-b border-line px-3 md:px-6">
         <IconButton icon="menu" label="Menu" onClick={onOpenMenu} className="md:hidden" />
@@ -759,7 +810,7 @@ export function Chat({ onOpenMenu, mode = "chat", incognito = false }: { onOpenM
           <div className="mx-auto flex max-w-3xl flex-col gap-8 px-4 py-8 md:px-6">
             {messages.map((m) => (
               <div key={m.id} data-message-id={m.id}>
-                <MessageView m={m.modelName || !m.modelId ? m : { ...m, modelName: names.get(m.modelId) }} />
+                <MessageView m={m.modelName || !m.modelId ? m : { ...m, modelName: names.get(m.modelId) }} actions={replyActions(m)} />
               </div>
             ))}
             {blocker && <BlockerView blocker={blocker} onRetry={retry} resetsIn={(iso) => fmtUntil(iso, lang)} toolName={toolName} topPlan={topPlan} />}
@@ -862,9 +913,47 @@ function Welcome({
   );
 }
 
-function MessageView({ m }: { m: UIMessage }) {
+/** Under a reply: 👍 / 👎 (saved replies only) and Report a bug. */
+interface ReplyActions {
+  rateable: boolean;
+  onRate: (thumb: "up" | "down" | null, reason?: DownReason) => void;
+  onReport: () => void;
+}
+
+const DOWN_LABEL: Record<DownReason, MessageKey> = {
+  wrong: "downWrong",
+  unhelpful: "downUnhelpful",
+  format: "downFormat",
+  language: "downLanguage",
+  unsafe: "downUnsafe",
+  other: "downOther",
+};
+
+/** A small square icon button under a reply; red when it's the person's pick. */
+function ReplyButton({ icon, label, pressed, onClick }: { icon: IconName; label: string; pressed?: boolean; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      title={label}
+      aria-label={label}
+      {...(pressed !== undefined ? { "aria-pressed": pressed } : {})}
+      className={cx(
+        "inline-flex size-8 items-center justify-center hover:bg-sunken focus-visible:outline-2 focus-visible:outline-red",
+        pressed ? "text-red" : "text-muted hover:text-ink",
+      )}
+    >
+      <Icon name={icon} size={2} />
+    </button>
+  );
+}
+
+function MessageView({ m, actions }: { m: UIMessage; actions?: ReplyActions }) {
   const { t } = useI18n();
+  const toast = useToast();
   const [copied, setCopied] = useState(false);
+  /** After 👎: the optional "what was wrong?" choices. */
+  const [askWhy, setAskWhy] = useState(false);
 
   if (m.role === "user") {
     return (
@@ -936,11 +1025,53 @@ function MessageView({ m }: { m: UIMessage }) {
 
       {m.status === "error" && <p className="text-sm text-red">{m.error || t("genericError")}</p>}
       {m.status === "stopped" && <Label className="text-muted">{t("stopped")}</Label>}
-      {m.content && m.status !== "streaming" && (
-        <div className="flex gap-1">
-          <button onClick={copy} className="caps inline-flex items-center gap-1.5 px-1 py-1 text-muted hover:text-ink">
-            <Icon name={copied ? "check" : "copy"} size={2} /> {copied ? t("copied") : t("copy")}
-          </button>
+      {m.status !== "streaming" && (m.content || actions) && (
+        <div className="flex flex-wrap items-center gap-1">
+          {m.content && (
+            <button onClick={copy} className="caps mr-1 inline-flex items-center gap-1.5 px-1 py-1 text-muted hover:text-ink">
+              <Icon name={copied ? "check" : "copy"} size={2} /> {copied ? t("copied") : t("copy")}
+            </button>
+          )}
+          {actions?.rateable && (
+            <>
+              <ReplyButton
+                icon="thumbUp"
+                label={t("rateGood")}
+                pressed={m.rating === "up"}
+                onClick={() => (setAskWhy(false), actions.onRate(m.rating === "up" ? null : "up"))}
+              />
+              <ReplyButton
+                icon="thumbDown"
+                label={t("rateBad")}
+                pressed={m.rating === "down"}
+                onClick={() => {
+                  if (m.rating === "down") return (setAskWhy(false), actions.onRate(null));
+                  actions.onRate("down");
+                  setAskWhy(true);
+                }}
+              />
+            </>
+          )}
+          {actions && <ReplyButton icon="flag" label={t("reportBug")} onClick={actions.onReport} />}
+        </div>
+      )}
+      {askWhy && m.rating === "down" && actions && (
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="caps mr-1 text-muted">{t("rateWhy")}</span>
+          {DOWN_REASONS.map((r) => (
+            <button
+              key={r}
+              type="button"
+              onClick={() => {
+                actions.onRate("down", r);
+                setAskWhy(false);
+                toast.show(t("rateThanks"));
+              }}
+              className="caps border border-line-strong px-2.5 py-1.5 text-ink-2 hover:border-ink hover:text-ink focus-visible:outline-2 focus-visible:outline-red"
+            >
+              {t(DOWN_LABEL[r])}
+            </button>
+          ))}
         </div>
       )}
     </div>
