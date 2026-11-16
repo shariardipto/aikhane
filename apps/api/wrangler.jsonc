@@ -18,12 +18,14 @@
   //   wrangler r2 bucket create aikhane-files
   //   wrangler r2 bucket lifecycle add aikhane-files expire-after-15-days --expire-days 15
   "r2_buckets": [{ "binding": "FILES", "bucket_name": "aikhane-files" }],
+  "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "0505ad313fd747dd802fb7e4936094d9" }],
+
   // Production defaults. Local values come from .dev.vars (see .dev.vars.example).
   // Secrets (DATABASE_URL, ENCRYPTION_KEY, BETTER_AUTH_SECRET, SMS_HTTP_URL, ...) are set with
   // `wrangler secret put <NAME>`, never written here.
   "vars": {
     "ENVIRONMENT": "production",
-    "REQUIRE_PHONE_VERIFICATION": "true",
+    "REQUIRE_PHONE_VERIFICATION": "false",
     "SMS_PROVIDER": "http",
   },
   // Production database (Neon) through Hyperdrive connection pooling:
