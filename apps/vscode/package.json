@@ -1,7 +1,7 @@
 {
   "name": "aikhane",
   "displayName": "AiKhane",
-  "description": "AiKhane's Code workspace in your editor: ask about your code, fix errors and apply the changes.",
+  "description": "AiKhane's Code workspace in your editor: a coding agent that reads your project, edits files and runs commands, asking before each change.",
   "version": "0.1.0",
   "publisher": "aikhane",
   "icon": "media/icon.png",
@@ -166,6 +166,7 @@
     "test": "vitest run"
   },
   "devDependencies": {
+    "@repo/shared": "workspace:*",
     "@types/node": "^24.10.0",
     "@types/vscode": "~1.90.0",
     "esbuild": "^0.28.2"

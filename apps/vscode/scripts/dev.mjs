@@ -9,6 +9,15 @@ const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const build = spawnSync(process.execPath, [path.join(root, "build.mjs")], { cwd: root, stdio: "inherit" });
 if (build.status !== 0) process.exit(build.status ?? 1);
 
+// The extension talks to the local website, which forwards /api to the API: say now if either isn't running.
+const site = "http://localhost:5173";
+try {
+  const res = await fetch(`${site}/api/sign-in-options`, { signal: AbortSignal.timeout(4000) });
+  if (!res.ok) console.warn(`\n! The website is up, but the API behind it isn't answering (HTTP ${res.status}). Start it: pnpm dev\n`);
+} catch {
+  console.warn(`\n! Nothing answers at ${site}. Start the API and the website: pnpm dev and pnpm dev:web\n`);
+}
+
 const editor = process.env.AIKHANE_EDITOR || "code"; // or cursor, windsurf, codium
 if (!/^[\w.-]+$/.test(editor)) {
   console.error("AIKHANE_EDITOR should be the editor's command name: code, cursor, windsurf or codium.");

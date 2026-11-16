@@ -1,15 +1,35 @@
 /**
- * The AiKhane panel: the Code workspace in the sidebar. Signed out, it offers Sign in; signed in, it shows the Code chats (the same ones as on the website), and the chat itself. Replies stream in; code in a
- * reply can be copied, inserted at the cursor, or applied to the code it was asked about (shown as a diff first).
+ * The AiKhane panel: the Code workspace in the sidebar. Signed out, it offers Sign in; signed in, it shows the Code
+ * chats (the same ones as on the website) and the chat itself.
+ *
+ * Every message goes to the coding agent: a reply can carry actions (read, search, edit, run…). The panel runs them
+ * (agent/runner.ts), sends the results back, and goes on until a reply has no actions, the person rejects
+ * something or presses Stop, or 25 steps have passed (then Continue). How edits happen is the mode: Ask before
+ * edits, Edit automatically, or Plan (read only). Code blocks in replies can still be copied, inserted or applied.
  */
 import * as vscode from "vscode";
 import { ApiError, type Api } from "./api.ts";
 import type { Auth } from "./auth.ts";
 import { buildMessage, fileContext, isSecretFile, selectionContext, type ContextItem } from "./context.ts";
 import { editorName, serverUrl } from "./environment.ts";
-import type { ChatListItem, FromPanel, ModelOption, PanelState, UiMessage, UsageWindow } from "./protocol.ts";
+import type { AgentMode, ActionStatus, ChatListItem, FromPanel, ModelOption, PanelState, UiMessage, UiPart, UsageWindow } from "./protocol.ts";
+import { AgentRunner, type ActionState } from "./agent/runner.ts";
+import { describeProject } from "./agent/workspace.ts";
+import {
+  actionTitle,
+  addNotes,
+  AGENT_MODES,
+  AGENT_STEP_LIMIT,
+  formatResults,
+  parseAgentReply,
+  parseResults,
+  visibleUserText,
+  type ResultStatus,
+} from "@repo/shared/agent";
 
 const MODEL_KEY = "aikhane.model";
+const MODE_KEY = "aikhane.agentMode";
+const SHOWN_STATUS: Record<ResultStatus, ActionStatus> = { ok: "done", failed: "failed", rejected: "rejected", skipped: "skipped", denied: "denied" };
 const MAX_MESSAGE = 32_000;
 
 type ChatEvent =
@@ -20,9 +40,11 @@ type ChatEvent =
   | { type: "error"; message: string }
   | { type: "other" };
 
-interface Message extends UiMessage {
+interface Message extends Omit<UiMessage, "index" | "parts"> {
   /** The code this reply was about, so its code can be applied there. */
   target?: ContextItem["target"];
+  /** Agent replies run here: each action's state, in order. */
+  actions?: ActionState[];
 }
 
 interface Me {
@@ -47,6 +69,17 @@ export class CodePanel implements vscode.WebviewViewProvider {
   private postTimer: NodeJS.Timeout | null = null;
   /** Proposed file contents for the diff view (aikhane-proposed:…?key). */
   private readonly proposals = new Map<string, string>();
+  private agentMode: AgentMode = "ask";
+  readonly agent = new AgentRunner(() => this.postSoon());
+  /** Results not sent yet (the run stopped, was rejected or paused): they go before the next message. */
+  private pendingResults: string | null = null;
+  /** What the person did since (undid a change…), for the model with the next message. */
+  private notes: string[] = [];
+  /** The person's latest request, repeated with results (early messages can drop out of the model's view). */
+  private task = "";
+  private steps = 0;
+  private paused = false;
+  private planReady = false;
 
   constructor(
     private readonly ctx: vscode.ExtensionContext,
@@ -54,6 +87,8 @@ export class CodePanel implements vscode.WebviewViewProvider {
     private readonly auth: Auth,
   ) {
     this.modelId = ctx.globalState.get<string>(MODEL_KEY) ?? "smart";
+    const mode = ctx.globalState.get<string>(MODE_KEY);
+    if (mode && (AGENT_MODES as readonly string[]).includes(mode)) this.agentMode = mode as AgentMode;
     auth.onDidChange(async () => {
       this.loaded = false;
       if (!(await auth.signedIn())) this.reset();
@@ -79,13 +114,74 @@ export class CodePanel implements vscode.WebviewViewProvider {
   }
 
   private reset() {
-    this.abort?.abort();
+    this.stop();
     this.me = null;
     this.chats = [];
     this.chips = [];
     this.chat = { id: null, title: "New chat", messages: [] };
     this.showChats = false;
     this.error = null;
+    this.clearRun();
+  }
+
+  private stop() {
+    this.abort?.abort();
+    this.agent.stopWaiting();
+  }
+
+  /** Another chat: the last run's results, notes and Undo all belong to the one before. */
+  private clearRun() {
+    this.pendingResults = null;
+    this.notes = [];
+    this.paused = false;
+    this.planReady = false;
+    this.steps = 0;
+    this.agent.changes.startRun();
+  }
+
+  /** The chat as the panel shows it: results-only messages left out, agent replies as text and action cards. */
+  private shownMessages(): UiMessage[] {
+    const all = this.chat.messages;
+    const out: UiMessage[] = [];
+    all.forEach((m, index) => {
+      const { target, actions, ...rest } = m;
+      if (m.role === "user") {
+        const text = visibleUserText(m.content);
+        if (text !== null) out.push({ ...rest, index, content: text });
+        return;
+      }
+      const parsed = parseAgentReply(m.content);
+      if (!parsed.actions.length && !parsed.partial) {
+        out.push({ ...rest, index, canApply: Boolean(target) && !m.streaming });
+        return;
+      }
+      // An older chat: each action's result is in the message after the reply.
+      const next = all[index + 1];
+      const saved = actions ? null : (parseResults(next?.role === "user" ? next.content : "")?.statuses ?? []);
+      let k = 0;
+      const parts: UiPart[] = parsed.parts.map((p): UiPart => {
+        if (p.kind === "text") return p;
+        const i = k++;
+        const live = actions?.[i];
+        const { verb, target: what } = actionTitle(p.action);
+        const status: ActionStatus = live?.status ?? (saved?.[i] ? SHOWN_STATUS[saved[i]!] : "unknown");
+        return {
+          kind: "action",
+          id: live?.id ?? null,
+          type: p.action.type,
+          verb,
+          target: what,
+          status,
+          detail: live?.detail,
+          output: live?.output,
+          buttons: live?.buttons,
+          prompt: live?.prompt,
+          risky: live?.risky,
+        };
+      });
+      out.push({ ...rest, index, content: "", parts });
+    });
+    return out;
   }
 
   /** Usage again (it changes on the website too, and when a limit resets), for the notice near a limit. */
@@ -139,15 +235,18 @@ export class CodePanel implements vscode.WebviewViewProvider {
       modelId: this.modelId,
       chats: this.chats,
       showChats: this.showChats,
-      chat: {
-        id: this.chat.id,
-        title: this.chat.title,
-        messages: this.chat.messages.map(({ target, ...m }) => ({ ...m, canApply: Boolean(target) && m.role === "assistant" && !m.streaming })),
-      },
+      chat: { id: this.chat.id, title: this.chat.title, messages: this.shownMessages() },
       chips: this.chips.map(({ id, kind, label }) => ({ id, kind, label })),
+      agentMode: this.agentMode,
+      run: {
+        paused: this.paused && !this.abort,
+        planReady: this.planReady && !this.abort,
+        changed: this.abort ? [] : this.agent.changes.changedFiles.map((f) => f.rel),
+      },
       busy: Boolean(this.abort),
       draft,
       error: this.error,
+      canRetry: Boolean(this.error) && !this.loaded,
     };
   }
 
@@ -224,7 +323,8 @@ export class CodePanel implements vscode.WebviewViewProvider {
   }
 
   newChat() {
-    this.abort?.abort();
+    this.stop();
+    this.clearRun();
     this.chat = { id: null, title: "New chat", messages: [] };
     this.chips = [];
     this.showChats = false;
@@ -257,8 +357,37 @@ export class CodePanel implements vscode.WebviewViewProvider {
       case "send":
         return this.send(m.text);
       case "stop":
-        this.abort?.abort();
-        return;
+        return this.stop();
+      case "agentMode":
+        this.agentMode = m.mode;
+        await this.ctx.globalState.update(MODE_KEY, m.mode);
+        return this.post();
+      case "action": {
+        const note = await this.agent.press(m.id, m.op);
+        if (note) this.notes.push(note);
+        return this.post();
+      }
+      case "continue":
+        this.steps = 0;
+        return this.send("");
+      case "startPlan":
+        this.agentMode = m.mode;
+        await this.ctx.globalState.update(MODE_KEY, m.mode);
+        return this.send("Go ahead with the plan.");
+      case "retry":
+        this.error = null;
+        this.post();
+        return this.refresh();
+      case "reviewChanges":
+        return this.agent.changes.reviewRun();
+      case "undoAll": {
+        const files = await this.agent.changes.undoRun();
+        if (files?.length) {
+          this.agent.markUndone(files);
+          this.notes.push(`The user undid all your changes from the last run (${files.join(", ")}); those files are back to how they were before it.`);
+        }
+        return this.post();
+      }
       case "model":
         this.modelId = m.id;
         await this.ctx.globalState.update(MODEL_KEY, m.id);
@@ -291,26 +420,116 @@ export class CodePanel implements vscode.WebviewViewProvider {
     }
   }
 
+  /**
+   * The person's message (with what's attached), or "" to send only waiting results (Continue). Then the agent
+   * loop: a reply, its actions, their results as the next message, until it's done, stopped or paused.
+   */
   async send(text: string): Promise<void> {
     if (this.abort) return;
     const items = this.chips;
-    const content = buildMessage(text, items);
-    if (!content) return;
+    const own = buildMessage(text, items);
+    const notes = this.notes;
+    let before = this.pendingResults;
+    if (notes.length) before = before ? addNotes(before, notes) : formatResults([], undefined, notes);
+    if (!own && !before) return;
+    const content = before && own ? `${before}\n\n${own}` : (before ?? own);
     if (content.length > MAX_MESSAGE) {
       this.error = "That's too long for one message. Remove an attached file or select less code.";
       return this.post();
     }
     this.error = null;
-    const asked: Message = { role: "user", content };
-    const reply: Message = { role: "assistant", content: "", streaming: true, target: items.find((i) => i.target)?.target };
-    this.chat.messages.push(asked, reply);
+    this.pendingResults = null;
+    this.notes = [];
+    this.paused = false;
+    this.planReady = false;
+    if (own) {
+      // A new request: its own step count and its own Undo all.
+      this.task = text.trim() || own.slice(0, 500);
+      this.steps = 0;
+      this.agent.changes.startRun();
+    }
     this.chips = [];
     this.showChats = false;
     const abort = (this.abort = new AbortController());
+    let project: string | undefined;
+    try {
+      project = await describeProject(this.agent.servers.runningCommands());
+    } catch {
+      project = undefined;
+    }
+    let next = content;
+    let target = items.find((i) => i.target)?.target;
+    try {
+      for (;;) {
+        const step = await this.step(next, abort, target, project);
+        if (step === "limit") {
+          // Not sent. The person's message goes back in the box; results wait for the next message.
+          if (next === content && own) {
+            this.chips = items;
+            this.draft = text;
+            this.pendingResults = before;
+          } else this.pendingResults = next;
+          break;
+        }
+        if (!step) {
+          // Failed or stopped before the reply was saved: keep the results for the next message.
+          this.pendingResults = next === content ? before : next;
+          break;
+        }
+        target = undefined; // only the first reply is about the attached code
+        this.steps++;
+        const parsed = parseAgentReply(step.content);
+        if (!parsed.actions.length) {
+          if (this.agentMode === "plan" && step.content.trim()) this.planReady = true;
+          break;
+        }
+        step.actions = this.agent.prepare(parsed.actions.length);
+        this.postSoon();
+        const { results, halted } = await this.agent.execute(parsed.actions, step.actions, this.agentMode, abort.signal);
+        next = formatResults(results, this.task, this.takeNotes());
+        if (halted || abort.signal.aborted) {
+          this.pendingResults = next;
+          break;
+        }
+        if (this.steps >= AGENT_STEP_LIMIT) {
+          this.pendingResults = next;
+          this.paused = true;
+          break;
+        }
+      }
+    } finally {
+      if (this.abort === abort) this.abort = null;
+      await this.loadChats().catch(() => {});
+      this.post();
+    }
+  }
+
+  private takeNotes(): string[] {
+    const notes = this.notes;
+    this.notes = [];
+    return notes;
+  }
+
+  /** One request and its streamed reply. null: it failed or was stopped; "limit": a usage limit refused it. */
+  private async step(
+    content: string,
+    abort: AbortController,
+    target: ContextItem["target"] | undefined,
+    project: string | undefined,
+  ): Promise<Message | null | "limit"> {
+    const asked: Message = { role: "user", content };
+    const reply: Message = { role: "assistant", content: "", streaming: true, target };
+    this.chat.messages.push(asked, reply);
     this.post();
     try {
       await this.api.chat<ChatEvent>(
-        { mode: "code", modelId: this.modelId, content, ...(this.chat.id ? { conversationId: this.chat.id } : {}) },
+        {
+          mode: "code",
+          modelId: this.modelId,
+          content,
+          agent: { mode: this.agentMode, ...(project ? { project } : {}) },
+          ...(this.chat.id ? { conversationId: this.chat.id } : {}),
+        },
         abort.signal,
         (e) => {
           if (e.type === "meta" && e.conversationId) this.chat.id = e.conversationId;
@@ -323,23 +542,24 @@ export class CodePanel implements vscode.WebviewViewProvider {
           this.postSoon();
         },
       );
+      return reply.error ? null : reply;
     } catch (err) {
       if ((err as Error).name === "AbortError") {
         if (!reply.content) reply.error = "Stopped.";
-      } else if (err instanceof ApiError && err.code === "limit_reached") {
-        // Not sent: the notice above the message box says which limit and when it resets; the message waits there.
+        return null;
+      }
+      if (err instanceof ApiError && err.code === "limit_reached") {
+        // The notice above the message box says which limit and when it resets.
         this.limitReached(err.details);
         const at = this.chat.messages.indexOf(asked);
         if (at >= 0) this.chat.messages.splice(at, 2); // (not if another chat was opened meanwhile)
-        this.chips = items;
-        this.draft = text;
-      } else reply.error = err instanceof ApiError ? err.message : `Something went wrong: ${(err as Error).message}`;
+        return "limit";
+      }
+      reply.error = err instanceof ApiError ? err.message : `Something went wrong: ${(err as Error).message}`;
+      return null;
     } finally {
       reply.streaming = false;
       reply.thinking = false;
-      if (this.abort === abort) this.abort = null;
-      await this.loadChats().catch(() => {});
-      this.post();
     }
   }
 
@@ -356,7 +576,8 @@ export class CodePanel implements vscode.WebviewViewProvider {
       const r = await this.api.request<{ conversation: { id: string; title: string }; messages: Array<{ role: "user" | "assistant"; content: string }> }>(
         `/api/conversations/${encodeURIComponent(id)}`,
       );
-      this.abort?.abort();
+      this.stop();
+      this.clearRun();
       this.chat = { id: r.conversation.id, title: r.conversation.title, messages: r.messages.map((m) => ({ role: m.role, content: m.content })) };
       this.chips = [];
       this.showChats = false;

@@ -22,11 +22,24 @@ export interface ApiOptions {
   token: () => Promise<string | undefined>;
   headers: () => Record<string, string>;
   onUnauthorized: () => void;
+  /** Run from this repo (F5, pnpm dev:vscode): errors say which local server to start. */
+  development: () => boolean;
 }
 
-function toError(status: number, data: unknown): ApiError {
+/** Nothing answered: no connection, or (502/503/504 without AiKhane's own error) the server behind is down. */
+function unreachable(opts: ApiOptions, status: number): ApiError {
+  const message = opts.development()
+    ? `The local AiKhane server isn't answering (${opts.base()}${status ? `, HTTP ${status}` : ""}). Start the API and the website (pnpm dev and pnpm dev:web), then try again.`
+    : status
+      ? "AiKhane's server isn't answering right now. Try again in a moment."
+      : "Can't reach AiKhane. Check your internet connection.";
+  return new ApiError(status, "unreachable", message);
+}
+
+function toError(opts: ApiOptions, status: number, data: unknown): ApiError {
   const err = (data as { error?: { code?: string; message?: string } & Record<string, unknown> } | null)?.error;
   if (err?.message) return new ApiError(status, err.code ?? "internal", err.message, err);
+  if (status === 502 || status === 503 || status === 504) return unreachable(opts, status);
   const m = (data as { message?: string } | null)?.message;
   return new ApiError(status, "internal", m ?? `AiKhane couldn't do that (HTTP ${status}).`);
 }
@@ -50,7 +63,7 @@ export class Api {
       });
     } catch (err) {
       if ((err as Error).name === "AbortError") throw err;
-      throw new ApiError(0, "network", "Can't reach AiKhane. Check your connection.");
+      throw unreachable(this.opts, 0);
     }
     const text = await res.text();
     let data: unknown = null;
@@ -61,7 +74,7 @@ export class Api {
     }
     if (!res.ok) {
       if (res.status === 401 && token) this.opts.onUnauthorized();
-      throw toError(res.status, data);
+      throw toError(this.opts, res.status, data);
     }
     return data as T;
   }
@@ -84,11 +97,11 @@ export class Api {
       });
     } catch (err) {
       if ((err as Error).name === "AbortError") throw err;
-      throw new ApiError(0, "network", "Can't reach AiKhane. Check your connection.");
+      throw unreachable(this.opts, 0);
     }
     if (!res.ok || !res.body) {
       if (res.status === 401 && token) this.opts.onUnauthorized();
-      throw toError(res.status, await res.json().catch(() => null));
+      throw toError(this.opts, res.status, await res.json().catch(() => null));
     }
     await readEvents<E>(res.body, onEvent);
   }

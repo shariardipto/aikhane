@@ -1,7 +1,31 @@
 /* The AiKhane panel. VS Code's own theme colours and fonts, so it fits any theme, with AiKhane's red as the accent:
    the logo's eye, Send and Sign in, the message box while typing, focus rings, Apply and the panel's links. */
 
+/* AiKhane's fonts, as on the website: Pixel Operator HB for labels (drawn on a 16px grid: 16px only), Instrument
+   Serif for the wordmark and headings. */
+@font-face {
+  font-family: "Pixel Operator HB";
+  src: url("./fonts/PixelOperatorHB.ttf") format("truetype");
+  font-display: block;
+}
+@font-face {
+  font-family: "Instrument Serif";
+  src: url("./fonts/instrument-serif-latin-400-normal.woff2") format("woff2");
+  font-display: swap;
+}
+@font-face {
+  font-family: "Instrument Serif";
+  font-style: italic;
+  src: url("./fonts/instrument-serif-latin-400-italic.woff2") format("woff2");
+  font-display: swap;
+}
+
 :root {
+  --ak-pixel: "Pixel Operator HB", ui-monospace, monospace;
+  --ak-serif: "Instrument Serif", Georgia, serif;
+  /* Lines as on the website: hairlines, and stronger ones around fields and menus. */
+  --ak-line: color-mix(in srgb, var(--vscode-foreground) 14%, transparent);
+  --ak-line-strong: color-mix(in srgb, var(--vscode-foreground) 26%, transparent);
   --ak-red: #e2483a; /* the logo's eye, notices, the focus border (3.2:1 on the input, enough for a border) */
   --ak-fill: #d23b2b; /* buttons: white text on it is 4.8:1 */
   --ak-fill-hover: #bb3326; /* 5.8:1 */
@@ -51,7 +75,6 @@ button.primary {
   width: 100%;
   padding: 6px 12px;
   border: 1px solid var(--vscode-button-border, transparent);
-  border-radius: 2px;
   color: var(--ak-on-red);
   background: var(--ak-fill);
 }
@@ -70,7 +93,6 @@ button.link:hover {
 button.icon {
   padding: 0 4px;
   border: 0;
-  border-radius: 3px;
   color: var(--vscode-descriptionForeground);
   background: none;
   line-height: 1.6;
@@ -209,7 +231,7 @@ select:focus {
 .messages {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 12px;
 }
 .empty {
   display: flex;
@@ -233,18 +255,22 @@ select:focus {
   display: flex;
   align-items: center;
   gap: 6px;
-  margin-bottom: 4px;
-  font-size: 0.85em;
+  margin-bottom: 2px;
+  font-size: 0.88em;
   font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
   color: var(--vscode-descriptionForeground);
 }
+/* The person's message: a bubble, no label (a new turn starts a little further down). */
+.msg.user {
+  margin-top: 6px;
+}
+.msg.user:first-child {
+  margin-top: 0;
+}
 .msg.user .md {
-  padding: 8px 10px;
-  border-radius: 4px;
+  padding: 8px 12px;
   background: var(--vscode-input-background);
-  border: 1px solid var(--vscode-input-border, transparent);
+  border: 1px solid var(--vscode-input-border, var(--vscode-widget-border, transparent));
 }
 .msg.user pre {
   max-height: 160px;
@@ -259,10 +285,45 @@ select:focus {
 .md > :last-child {
   margin-bottom: 0;
 }
-.md p,
+.md p {
+  margin: 0.55em 0;
+}
 .md ul,
 .md ol {
+  margin: 0.45em 0;
+  padding-left: 1.35em;
+}
+.md li {
+  margin: 0.2em 0;
+}
+.md li > p {
+  margin: 0.2em 0;
+}
+.md li::marker {
+  color: var(--vscode-descriptionForeground);
+}
+.md h1,
+.md h2,
+.md h3,
+.md h4 {
+  margin: 0.9em 0 0.35em;
+  font-size: 1.05em;
+  font-weight: 600;
+  line-height: 1.35;
+}
+.md h1 {
+  font-size: 1.15em;
+}
+.md blockquote {
   margin: 0.5em 0;
+  padding: 2px 0 2px 10px;
+  border-left: 2px solid var(--vscode-widget-border, rgba(128, 128, 128, 0.35));
+  color: var(--vscode-descriptionForeground);
+}
+.md hr {
+  margin: 0.9em 0;
+  border: 0;
+  border-top: 1px solid var(--vscode-widget-border, rgba(128, 128, 128, 0.35));
 }
 .md a {
   color: var(--vscode-textLink-foreground);
@@ -273,11 +334,14 @@ select:focus {
 }
 .md :not(pre) > code {
   padding: 1px 4px;
-  border-radius: 3px;
   background: var(--vscode-textCodeBlock-background);
 }
 .md table {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
   border-collapse: collapse;
+  font-size: 0.95em;
 }
 .md th,
 .md td {
@@ -288,7 +352,6 @@ select:focus {
 .code {
   margin: 8px 0;
   border: 1px solid var(--vscode-widget-border, var(--vscode-panel-border, transparent));
-  border-radius: 4px;
   overflow: hidden;
 }
 .code pre {
@@ -312,7 +375,6 @@ select:focus {
 .code-bar button {
   padding: 1px 6px;
   border: 0;
-  border-radius: 3px;
   background: none;
 }
 .code-bar button:hover {
@@ -327,7 +389,7 @@ select:focus {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  padding: 6px 10px 10px;
+  padding: 6px 10px 12px;
 }
 /* Near a limit: amber while 10% or less is left, red once it's used up (like Claude / ChatGPT). */
 .limit {
@@ -338,7 +400,6 @@ select:focus {
   gap: 2px 10px;
   padding: 6px 10px;
   border-left: 2px solid var(--vscode-editorWarning-foreground, #cca700);
-  border-radius: 6px;
   background: color-mix(in srgb, var(--vscode-editorWarning-foreground, #cca700) 10%, transparent);
   font-size: 0.92em;
   line-height: 1.4;
@@ -366,7 +427,6 @@ select:focus {
   max-width: 100%;
   padding: 0 0 0 6px;
   border: 1px solid var(--vscode-widget-border, var(--vscode-input-border, transparent));
-  border-radius: 3px;
   background: var(--vscode-badge-background);
   color: var(--vscode-badge-foreground);
   font-size: 0.9em;
@@ -378,17 +438,20 @@ select:focus {
 .chip button.icon {
   color: inherit;
 }
-/* The message box: chips, the message, and a toolbar (+, model, send) in one rounded field. */
+/*
+ * The message box, Claude-style: one softly rounded, slightly raised field with the attached code, the message, and
+ * a toolbar (+ and the mode on the left, the model and Send on the right).
+ */
 .box {
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  padding: 6px 6px 5px;
-  border: 1px solid var(--vscode-input-border, var(--vscode-widget-border, rgba(128, 128, 128, 0.35)));
-  border-radius: 8px;
+  gap: 4px;
+  padding: 10px 10px 8px;
+  border: 1px solid var(--ak-line-strong);
   background: var(--vscode-input-background);
   cursor: text;
+  transition: border-color 0.15s;
 }
 .box:focus-within {
   border-color: var(--ak-red);
@@ -399,7 +462,7 @@ select:focus {
 textarea {
   display: block;
   width: 100%;
-  min-height: 40px;
+  min-height: 44px;
   padding: 2px 4px;
   resize: none;
   border: 0;
@@ -417,22 +480,23 @@ textarea::placeholder {
 .toolbar {
   display: flex;
   align-items: center;
-  gap: 2px;
+  gap: 6px;
   cursor: default;
 }
 .spacer {
   flex: 1;
   align-self: stretch;
 }
+/* + : a small bordered square, like Claude's. */
 button.tool {
   display: inline-flex;
+  flex: none;
   align-items: center;
   justify-content: center;
-  width: 24px;
-  height: 24px;
+  width: 28px;
+  height: 28px;
   padding: 0;
-  border: 0;
-  border-radius: 5px;
+  border: 1px solid color-mix(in srgb, var(--vscode-foreground) 18%, transparent);
   color: var(--vscode-descriptionForeground);
   background: none;
 }
@@ -444,15 +508,19 @@ button.tool:hover {
 button.picker {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
+  gap: 4px;
   min-width: 0;
-  height: 24px;
-  padding: 0 6px;
-  border: 0;
-  border-radius: 5px;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid transparent;
   color: var(--vscode-descriptionForeground);
   background: none;
   font-size: 0.92em;
+}
+/* The mode: a bordered button with its icon. */
+button.picker.pill {
+  border-color: color-mix(in srgb, var(--vscode-foreground) 18%, transparent);
+  padding: 0 8px 0 7px;
 }
 button.picker:hover,
 button.picker[aria-expanded="true"] {
@@ -474,12 +542,16 @@ button.picker svg {
   z-index: 10;
   width: min(300px, calc(100% + 2px));
   padding: 4px;
-  border: 1px solid var(--vscode-menu-border, var(--vscode-widget-border, rgba(128, 128, 128, 0.35)));
-  border-radius: 10px;
+  border: 1px solid var(--ak-line-strong);
   color: var(--vscode-menu-foreground, var(--vscode-foreground));
   background: var(--vscode-menu-background, var(--vscode-dropdown-background));
-  box-shadow: 0 8px 24px var(--vscode-widget-shadow, rgba(0, 0, 0, 0.36));
+  box-shadow: 6px 6px 0 var(--ak-line);
   cursor: default;
+}
+/* The model's menu opens from the right, under its button. */
+.menu.end {
+  right: -1px;
+  left: auto;
 }
 .menu-item {
   display: flex;
@@ -488,7 +560,6 @@ button.picker svg {
   width: 100%;
   padding: 7px 8px;
   border: 0;
-  border-radius: 6px;
   color: inherit;
   background: none;
   text-align: left;
@@ -521,7 +592,6 @@ button.picker svg {
 .mi-upgrade {
   flex: none;
   padding: 1px 8px;
-  border-radius: 999px;
   color: var(--ak-red-text);
   background: color-mix(in srgb, var(--ak-red) 14%, transparent);
   font-size: 0.85em;
@@ -532,16 +602,16 @@ button.picker svg {
   color: var(--vscode-descriptionForeground);
   font-size: 0.85em;
 }
+/* Send: AiKhane's red, a rounded square; faded until there's something to send; a stop square while it works. */
 button.send {
   display: inline-flex;
   flex: none;
   align-items: center;
   justify-content: center;
-  width: 26px;
-  height: 26px;
+  width: 30px;
+  height: 30px;
   padding: 0;
   border: 0;
-  border-radius: 6px;
   color: var(--ak-on-red);
   background: var(--ak-fill);
 }
@@ -550,6 +620,378 @@ button.send:hover:not(:disabled) {
 }
 button.send:disabled {
   cursor: default;
-  color: var(--vscode-disabledForeground, var(--vscode-descriptionForeground));
-  background: color-mix(in srgb, var(--vscode-foreground) 10%, transparent);
+  opacity: 0.4;
+}
+
+/* ── The agent ── */
+
+/* Steps of one run follow each other closely under one AiKhane heading. */
+.msg.continued {
+  margin-top: -6px;
+}
+.msg.assistant {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.msg.assistant .who {
+  margin-bottom: -2px;
+}
+.empty .lead {
+  margin: 0;
+  color: var(--vscode-foreground);
+}
+
+/* An action. Looking (read, list, search, problems) is one quiet line; changes and commands are cards. */
+.act {
+  font-size: 0.92em;
+}
+.act.look {
+  color: var(--vscode-descriptionForeground);
+}
+.act.change {
+  padding: 7px 9px;
+  border: 1px solid var(--vscode-widget-border, rgba(128, 128, 128, 0.35));
+  background: color-mix(in srgb, var(--vscode-foreground) 4%, transparent);
+}
+.act.st-waiting {
+  border-color: var(--ak-red);
+  background: color-mix(in srgb, var(--ak-red) 7%, transparent);
+}
+.act-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.act-icon {
+  display: inline-flex;
+  flex: none;
+  color: var(--vscode-descriptionForeground);
+}
+.act-verb {
+  flex: none;
+  font-weight: 600;
+}
+.act.look .act-verb {
+  font-weight: 400;
+}
+.act-target {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-family: var(--vscode-editor-font-family);
+  font-size: 0.95em;
+}
+.act.change .act-target {
+  color: var(--vscode-foreground);
+}
+.act-detail {
+  flex: none;
+  color: var(--vscode-descriptionForeground);
+  font-variant-numeric: tabular-nums;
+}
+.act-state {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  margin-left: auto;
+  font-size: 0.92em;
+}
+.act-state.ok {
+  color: var(--vscode-descriptionForeground);
+}
+.act-state.live {
+  color: var(--ak-red-text);
+}
+.act-state.bad {
+  color: var(--vscode-errorForeground);
+}
+.act-state.muted {
+  color: var(--vscode-descriptionForeground);
+}
+.act.st-undone .act-target,
+.act.st-rejected .act-target,
+.act.st-skipped .act-target {
+  text-decoration: line-through;
+  color: var(--vscode-descriptionForeground);
+}
+.act-why {
+  margin: 4px 0 0 20px;
+  color: var(--vscode-descriptionForeground);
+  line-height: 1.45;
+}
+.act-prompt {
+  margin: 6px 0 0;
+  line-height: 1.45;
+}
+.act-out {
+  margin-top: 6px;
+}
+.act-out summary {
+  cursor: pointer;
+  color: var(--vscode-descriptionForeground);
+}
+.act-out pre {
+  max-height: 180px;
+  margin: 4px 0 0;
+  padding: 6px 8px;
+  overflow: auto;
+  background: var(--vscode-textCodeBlock-background, rgba(128, 128, 128, 0.12));
+  font-family: var(--vscode-editor-font-family);
+  font-size: 0.9em;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.act-btns {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-top: 8px;
+}
+.act-btn,
+.bar-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 10px;
+  border: 1px solid var(--vscode-widget-border, rgba(128, 128, 128, 0.35));
+  color: var(--vscode-foreground);
+  background: none;
+  font-size: 0.92em;
+}
+.act-btn:hover,
+.bar-btn:hover {
+  background: var(--vscode-toolbar-hoverBackground);
+}
+.primary-btn {
+  border-color: transparent;
+  color: var(--ak-on-red);
+  background: var(--ak-fill);
+  font-weight: 600;
+}
+.primary-btn:hover {
+  background: var(--ak-fill-hover);
+}
+
+/* After a run: paused, a plan to start, the files it changed. */
+.runbar {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.runrow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 10px;
+  padding: 6px 8px 6px 10px;
+  border: 1px solid var(--vscode-widget-border, rgba(128, 128, 128, 0.35));
+  font-size: 0.92em;
+}
+.runtext {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.runbtns {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+/* Try again, inside a red error: in the text colour and underlined, so it reads as the thing to press. */
+.error .link {
+  color: var(--vscode-foreground);
+  font-weight: 600;
+  text-decoration: underline;
+}
+
+/* Scrollbars like VS Code's own: thin, no arrows, in its scrollbar colours. */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-button {
+  display: none;
+}
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  border: 3px solid transparent;
+  background: var(--vscode-scrollbarSlider-background, rgba(121, 121, 121, 0.4));
+  background-clip: padding-box;
+}
+::-webkit-scrollbar-thumb:hover {
+  background-color: var(--vscode-scrollbarSlider-hoverBackground, rgba(100, 100, 100, 0.7));
+}
+::-webkit-scrollbar-thumb:active {
+  background-color: var(--vscode-scrollbarSlider-activeBackground, rgba(191, 191, 191, 0.4));
+}
+
+/* A risky command waiting (stopping other programs, deleting folders, git push…): the warning stands out. */
+.act.risky .act-prompt {
+  padding: 6px 8px;
+  color: var(--vscode-errorForeground);
+  background: color-mix(in srgb, var(--vscode-errorForeground) 12%, transparent);
+  font-weight: 600;
+}
+
+/* A narrow sidebar: the mode shows its icon only (its name is in the tooltip and the menu); the model keeps its name. */
+.toolbar > button.picker:not(.pill) {
+  flex-shrink: 0;
+}
+@media (max-width: 300px) {
+  button.picker.pill .picker-name {
+    display: none;
+  }
+  button.picker.pill {
+    padding: 0 6px;
+  }
+}
+
+/* ── AiKhane's look: square, red, pixel ── */
+
+/* Labels, buttons and states in the pixel face, upper case, as the website's caps (16px only: its grid). */
+.msg .who,
+.act-verb,
+.act-state,
+.act-btn,
+.bar-btn,
+button.primary,
+button.picker .picker-name,
+.code-bar button,
+.code-bar .lang,
+.chats-head,
+.limit-title,
+.runtext,
+.empty .kicker,
+.mi-upgrade {
+  font-family: var(--ak-pixel);
+  font-size: 16px;
+  font-weight: 400;
+  font-synthesis: none;
+  font-variant-ligatures: none;
+  letter-spacing: 1px;
+  line-height: 1;
+  text-transform: uppercase;
+}
+.act-verb {
+  font-weight: 400;
+}
+.act.look .act-verb {
+  color: var(--vscode-descriptionForeground);
+}
+.act-btn,
+.bar-btn,
+button.picker {
+  height: 30px;
+}
+.act-btn,
+.bar-btn {
+  padding: 0 10px;
+  border-color: var(--ak-line-strong);
+}
+.act-btn:hover,
+.bar-btn:hover {
+  color: var(--vscode-editor-background, #1f1f1f);
+  background: var(--vscode-foreground);
+}
+.primary-btn,
+.primary-btn:hover {
+  color: var(--ak-on-red);
+  background: var(--ak-fill);
+}
+.primary-btn:hover {
+  background: var(--ak-fill-hover);
+}
+button.primary {
+  height: 44px;
+}
+.code-bar button {
+  padding: 4px 6px;
+}
+.code-bar .lang {
+  color: var(--vscode-descriptionForeground);
+}
+.chats-head .link {
+  font: inherit;
+  letter-spacing: inherit;
+}
+
+/* The wordmark, headings and menu names in the serif, as on the website. */
+.wordmark {
+  font-family: var(--ak-serif);
+}
+.empty h2 {
+  font-family: var(--ak-serif);
+  font-size: 30px;
+  font-weight: 400;
+  line-height: 1.05;
+}
+.empty h2 em {
+  font-style: italic;
+}
+.mi-name {
+  font-family: var(--ak-serif);
+  font-size: 1.35em;
+  line-height: 1.1;
+}
+
+/* The person's message: a solid block in the text colour (the website's ink), under a pixel YOU. */
+.msg.user {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+}
+.msg.user .who {
+  justify-content: flex-end;
+}
+.msg.user .md {
+  max-width: 92%;
+  border: 0;
+  color: var(--vscode-sideBar-background, var(--vscode-editor-background, #181818));
+  background: var(--vscode-foreground);
+}
+.msg.user .md :not(pre) > code {
+  color: inherit;
+  background: color-mix(in srgb, currentColor 14%, transparent);
+}
+
+/* Fields, chips and cards: hairline frames. */
+.act.change,
+.runrow,
+.code,
+.chip,
+.limit {
+  border-color: var(--ak-line);
+}
+.chip {
+  border-style: solid;
+  border-width: 1px;
+  color: var(--vscode-foreground);
+  background: transparent;
+}
+button.tool,
+button.picker.pill {
+  border-color: var(--ak-line-strong);
+}
+
+/* The website's dot grid behind the conversation. */
+.thread {
+  background-image: radial-gradient(color-mix(in srgb, var(--vscode-foreground) 11%, transparent) 1px, transparent 1.2px);
+  background-size: 14px 14px;
+}
+.chip-icon {
+  display: inline-flex;
+  color: var(--vscode-descriptionForeground);
 }

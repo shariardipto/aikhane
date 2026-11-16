@@ -23,6 +23,7 @@ let development = false;
 export function setDevelopment(on: boolean) {
   development = on;
 }
+export const isDevelopment = () => development;
 
 export function serverUrl(): string {
   const config = vscode.workspace.getConfiguration("aikhane").inspect<string>("serverUrl");

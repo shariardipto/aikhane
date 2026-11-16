@@ -5,7 +5,19 @@
  */
 import DOMPurify from "dompurify";
 import { marked } from "marked";
-import type { ChatListItem, ContextChip, FromPanel, ModelOption, PanelState, ToPanel, UiMessage, UsageWindow } from "../src/protocol.ts";
+import type {
+  ActionButton,
+  AgentMode,
+  ChatListItem,
+  ContextChip,
+  FromPanel,
+  ModelOption,
+  PanelState,
+  ToPanel,
+  UiMessage,
+  UiPart,
+  UsageWindow,
+} from "../src/protocol.ts";
 import { noticeTitle, resetLine, usageNotice } from "../src/usage-notice.ts";
 import "./style.css";
 
@@ -47,27 +59,52 @@ function mark(size = 28): SVGSVGElement {
   return svg;
 }
 
-/** The composer's line icons (16 × 16, in the text colour). */
-function glyph(name: "add" | "send" | "stop" | "check" | "chevron", size = 16): SVGSVGElement {
+/**
+ * AiKhane's pixel icons: the website's own (apps/web/src/components/pixel.tsx ICONS), drawn on the same grid, plus
+ * the few only the panel needs (folder, terminal, undo, new file). "#" is a pixel; each is 2 screen pixels square.
+ */
+const PIXELS = {
+  add: ["...#...", "...#...", "...#...", "#######", "...#...", "...#...", "...#..."],
+  send: [".......", "....#..", ".....#.", "######.", ".....#.", "....#..", "......."],
+  stop: [".......", ".#####.", ".#####.", ".#####.", ".#####.", ".#####.", "......."],
+  check: [".......", "......#", ".....#.", "#...#..", ".#.#...", "..#....", "......."],
+  chevron: ["#.....#", ".#...#.", "..#.#..", "...#..."],
+  cross: ["#.....#", ".#...#.", "..#.#..", "...#...", "..#.#..", ".#...#.", "#.....#"],
+  undo: ["..#....", ".#.....", "######.", ".#....#", "..#...#", "......#", "..####."],
+  read: ["####...", "#..##..", "#...##.", "#....#.", "#....#.", "#....#.", "######."],
+  list: ["###....", "#######", "#.....#", "#.....#", "#.....#", "#######", "......."],
+  search: [".###...", "#...#..", "#...#..", "#...#..", ".###...", "....##.", ".....##"],
+  problems: ["...#...", "..###..", "..#.#..", ".##.##.", ".#####.", "###.###", "#######"],
+  edit: ["......##", ".....###", "....#.#.", "...###..", "..###...", ".###....", ".##.....", "#......."],
+  write: ["####...", "#..##..", "#...##.", "#..#..#", "#.###.#", "#..#..#", "#######"],
+  run: ["#######", "#.....#", "#.#...#", "#..#..#", "#.#.###", "#.....#", "#######"],
+  // The modes: an eye (you see each change first), a bolt (it goes ahead), a list (a plan).
+  ask: ["...#####...", ".##.....##.", "#...###...#", "#...###...#", "#...###...#", ".##.....##.", "...#####..."],
+  auto: ["....##.", "...##..", "..##...", ".######", "...##..", "..##...", ".##...."],
+  plan: ["#######", ".......", ".......", "#######", ".......", ".......", "#######"],
+} as const;
+type GlyphName = keyof typeof PIXELS;
+
+/** A pixel icon in the text colour; scale: screen pixels per icon pixel. */
+function glyph(name: GlyphName, scale = 2): SVGSVGElement {
   const ns = "http://www.w3.org/2000/svg";
+  const rows: readonly string[] = PIXELS[name];
+  const w = Math.max(...rows.map((r) => r.length));
   const svg = document.createElementNS(ns, "svg");
-  svg.setAttribute("viewBox", "0 0 16 16");
-  svg.setAttribute("width", String(size));
-  svg.setAttribute("height", String(size));
+  svg.setAttribute("viewBox", `0 0 ${w} ${rows.length}`);
+  svg.setAttribute("width", String(w * scale));
+  svg.setAttribute("height", String(rows.length * scale));
+  svg.setAttribute("shape-rendering", "crispEdges");
+  svg.setAttribute("fill", "currentColor");
   svg.setAttribute("aria-hidden", "true");
-  if (name === "stop") {
-    const r = document.createElementNS(ns, "rect");
-    for (const [k, v] of Object.entries({ x: "4", y: "4", width: "8", height: "8", rx: "1.5", fill: "currentColor" })) r.setAttribute(k, v);
-    svg.append(r);
-    return svg;
-  }
-  const p = document.createElementNS(ns, "path");
-  const d = { add: "M8 3.5v9M3.5 8h9", send: "M8 12.5V4M4 7.5 8 3.5l4 4", check: "M3.5 8.5 6.5 11.5 12.5 4.5", chevron: "M4.5 6.5 8 10l3.5-3.5" };
-  p.setAttribute("d", d[name]);
-  for (const [k, v] of Object.entries({ fill: "none", stroke: "currentColor", "stroke-width": "1.6", "stroke-linecap": "round", "stroke-linejoin": "round" })) {
-    p.setAttribute(k, v);
-  }
-  svg.append(p);
+  rows.forEach((row, y) =>
+    [...row].forEach((ch, x) => {
+      if (ch !== "#") return;
+      const r = document.createElementNS(ns, "rect");
+      for (const [k, v] of Object.entries({ x: String(x), y: String(y), width: "1", height: "1" })) r.setAttribute(k, v);
+      svg.append(r);
+    }),
+  );
   return svg;
 }
 
@@ -84,7 +121,7 @@ function renderSignedOut(s: Extract<PanelState, { view: "signedOut" }>) {
       "div",
       { class: "welcome" },
       h("div", { class: "brand" }, mark(30), h("span", { class: "wordmark" }, "Ai", h("em", {}, "Khane"))),
-      h("p", { class: "lead" }, `Use AiKhane's Code workspace in ${s.editor}: ask about your code, fix errors and apply the changes.`),
+      h("p", { class: "lead" }, `Use AiKhane's Code workspace in ${s.editor}: ask about your code, or let AiKhane edit it and run commands, with your OK.`),
       s.notice && h("p", { class: "notice", attrs: { role: "alert" } }, s.notice),
       s.waiting
         ? h(
@@ -105,18 +142,137 @@ function renderSignedOut(s: Extract<PanelState, { view: "signedOut" }>) {
   );
 }
 
+// ── Menus (the mode and the model) ──
+
+interface MenuItem {
+  id: string;
+  name: string;
+  description?: string | null;
+  dim?: boolean;
+  badge?: string;
+  note?: string;
+}
+
+/** A Claude-style menu: opens above the message box; each choice with what it's for, a check on the current one. */
+class Menu {
+  static open: Menu | null = null;
+  readonly trigger: HTMLButtonElement;
+  readonly panel: HTMLElement;
+  private key = "";
+
+  /** end: the button sits at the right, so the menu lines up with the right edge. pill: a bordered button. */
+  constructor(
+    label: string,
+    private readonly onPick: (item: MenuItem) => void,
+    look: { end?: boolean; pill?: boolean } = {},
+  ) {
+    this.panel = h("div", { class: `menu${look.end ? " end" : ""}`, attrs: { role: "menu", "aria-label": label } });
+    this.panel.hidden = true;
+    this.panel.addEventListener("keydown", (e) => this.keys(e));
+    this.trigger = h("button", {
+      class: `picker${look.pill ? " pill" : ""}`,
+      attrs: { "aria-haspopup": "menu", "aria-expanded": "false" },
+      on: { click: () => (this.panel.hidden ? this.show() : this.close(true)) },
+    });
+  }
+
+  set(items: MenuItem[], current: string, label: string, title: string, icon?: GlyphName) {
+    const key = JSON.stringify([items, current, label, icon]);
+    if (key === this.key) return;
+    this.key = key;
+    this.trigger.replaceChildren(icon ? glyph(icon) : "", h("span", { class: "picker-name" }, label), glyph("chevron", 1.5));
+    this.trigger.title = `${title}: ${label}`;
+    this.trigger.setAttribute("aria-label", `${title}: ${label}`);
+    this.panel.replaceChildren(
+      ...items.map((m) =>
+        h(
+          "button",
+          {
+            class: `menu-item${m.dim ? " dim" : ""}`,
+            attrs: { role: "menuitemradio", "aria-checked": String(m.id === current), "aria-disabled": String(Boolean(m.dim)), "data-id": m.id },
+            on: {
+              click: () => {
+                this.close(true);
+                this.onPick(m);
+              },
+            },
+          },
+          h("span", { class: "mi-text" }, h("span", { class: "mi-name" }, m.name), m.description && h("span", { class: "mi-desc" }, m.description)),
+          m.badge
+            ? h("span", { class: "mi-upgrade" }, m.badge)
+            : m.note
+              ? h("span", { class: "mi-note" }, m.note)
+              : m.id === current && h("span", { class: "mi-check" }, glyph("check")),
+        ),
+      ),
+    );
+  }
+
+  private items = () => [...this.panel.querySelectorAll<HTMLButtonElement>(".menu-item")];
+
+  show() {
+    Menu.open?.close(false);
+    Menu.open = this;
+    this.panel.hidden = false;
+    this.trigger.setAttribute("aria-expanded", "true");
+    (this.items().find((b) => b.getAttribute("aria-checked") === "true") ?? this.items()[0])?.focus();
+    document.addEventListener("mousedown", this.outside, true);
+  }
+
+  close(focusTrigger: boolean) {
+    if (this.panel.hidden) return;
+    this.panel.hidden = true;
+    if (Menu.open === this) Menu.open = null;
+    this.trigger.setAttribute("aria-expanded", "false");
+    document.removeEventListener("mousedown", this.outside, true);
+    if (focusTrigger) this.trigger.focus();
+  }
+
+  private readonly outside = (e: MouseEvent) => {
+    const t = e.target as Node;
+    if (!this.panel.contains(t) && !this.trigger.contains(t)) this.close(false);
+  };
+
+  private keys(e: KeyboardEvent) {
+    const items = this.items();
+    const i = items.indexOf(document.activeElement as HTMLButtonElement);
+    const go = (n: number) => items[(n + items.length) % items.length]?.focus();
+    if (e.key === "ArrowDown") go(i + 1);
+    else if (e.key === "ArrowUp") go(i - 1);
+    else if (e.key === "Home") go(0);
+    else if (e.key === "End") go(items.length - 1);
+    else if (e.key === "Escape") this.close(true);
+    else if (e.key === "Tab") return this.close(false);
+    else return;
+    e.preventDefault();
+  }
+}
+
+/** How the agent works. The button says it short; the menu says what each means. */
+const MODES: Array<{ id: AgentMode; short: string; name: string; description: string }> = [
+  { id: "ask", short: "Ask first", name: "Ask before edits", description: "Shows each change for you to keep, adjust or reject. Commands wait for you." },
+  {
+    id: "auto",
+    short: "Auto edit",
+    name: "Edit automatically",
+    description: "Saves changes as it goes, and runs tests, builds and the dev server by itself. Other commands still wait for you.",
+  },
+  { id: "plan", short: "Plan", name: "Plan", description: "Reads your code and writes a plan. Changes nothing." },
+];
+
 // ── Signed in ──
 
 let els: {
   limit: HTMLElement;
+  runbar: HTMLElement;
   chats: HTMLElement;
   thread: HTMLElement;
   messages: HTMLElement;
   error: HTMLElement;
   chips: HTMLElement;
   input: HTMLTextAreaElement;
-  model: HTMLButtonElement;
-  menu: HTMLElement;
+  modelMenu: Menu;
+  modeMenu: Menu;
   sendBtn: HTMLButtonElement;
 } | null = null;
 /** What each message was last drawn with, so unchanged ones aren't redrawn. */
@@ -128,17 +284,21 @@ function mountSignedIn() {
   drawn = [];
   drawnChatId = undefined;
   limitKey = "";
-  modelsKey = "";
+  runbarKey = "";
   const input = h("textarea", { attrs: { rows: "1", placeholder: "Ask about your code…", "aria-label": "Message" } });
   const sendBtn = h("button", { class: "send", on: { click: () => submit() } });
-  const menu = h("div", { class: "menu", attrs: { role: "menu", "aria-label": "Model" } });
-  menu.hidden = true;
-  menu.addEventListener("keydown", menuKeys);
-  const model = h("button", {
-    class: "picker",
-    attrs: { "aria-haspopup": "menu", "aria-expanded": "false" },
-    on: { click: () => (menu.hidden ? openMenu() : closeMenu(true)) },
-  });
+  const modelMenu = new Menu(
+    "Model",
+    (m) => {
+      const model = state?.view === "signedIn" ? state.models.find((x) => x.id === m.id) : undefined;
+      if (!model || (model.unavailable && !model.locked)) return;
+      // A plan without it: the website's upgrade page, as on the website.
+      if (model.locked) send({ type: "openWebsite", path: `/upgrade?model=${encodeURIComponent(model.id)}` });
+      else send({ type: "model", id: model.id });
+    },
+    { end: true },
+  );
+  const modeMenu = new Menu("How AiKhane works", (m) => send({ type: "agentMode", mode: m.id as AgentMode }), { pill: true });
   const add = h(
     "button",
     {
@@ -161,14 +321,15 @@ function mountSignedIn() {
   });
   els = {
     limit: h("div", { class: "limit", attrs: { role: "note" } }),
+    runbar: h("div", { class: "runbar" }),
     chats: h("div", { class: "chats" }),
     thread: h("div", { class: "thread" }),
     messages: h("div", { class: "messages" }),
     error: h("p", { class: "error", attrs: { role: "alert" } }),
     chips: h("div", { class: "chips" }),
     input,
-    model,
-    menu,
+    modelMenu,
+    modeMenu,
     sendBtn,
   };
   els.thread.append(els.messages);
@@ -179,6 +340,7 @@ function mountSignedIn() {
       "div",
       { class: "composer" },
       els.limit,
+      els.runbar,
       els.error,
       h(
         "div",
@@ -187,16 +349,18 @@ function mountSignedIn() {
           // A click on the box's empty space puts the cursor in the message.
           on: { mousedown: (e) => (e.target as HTMLElement).matches(".box, .toolbar, .spacer") && (e.preventDefault(), input.focus()) },
         },
-        menu,
+        modeMenu.panel,
+        modelMenu.panel,
         els.chips,
         input,
-        h("div", { class: "toolbar" }, add, model, h("span", { class: "spacer" }), sendBtn),
+        // Claude-style: + and the mode on the left; the model and Send on the right.
+        h("div", { class: "toolbar" }, add, modeMenu.trigger, h("span", { class: "spacer" }), modelMenu.trigger, sendBtn),
       ),
     ),
   );
 }
 
-/** Send is an arrow, Stop a square while a reply is coming; nothing to send, it rests. */
+/** Send is an arrow, Stop a square while AiKhane works; nothing to send, it rests. */
 function updateSend() {
   if (!els || state?.view !== "signedIn") return;
   const busy = state.busy;
@@ -263,6 +427,48 @@ function renderLimit(el: HTMLElement, usage: UsageWindow[]) {
   if (n.resetsAt) limitTimer = window.setInterval(tick, 1000);
 }
 
+/** After a run: paused at the step limit, a plan to start, or the files it changed. */
+let runbarKey = "";
+function renderRunbar(el: HTMLElement, run: Extract<PanelState, { view: "signedIn" }>["run"]) {
+  const key = JSON.stringify(run);
+  if (key === runbarKey) return;
+  runbarKey = key;
+  const button = (label: string, m: FromPanel, primary = false) =>
+    h("button", { class: primary ? "bar-btn primary-btn" : "bar-btn", on: { click: () => send(m) } }, label);
+  const rows: HTMLElement[] = [];
+  if (run.paused) {
+    rows.push(h("div", { class: "runrow" }, h("span", { class: "runtext" }, "Paused after 25 steps."), button("Continue", { type: "continue" }, true)));
+  }
+  if (run.planReady) {
+    rows.push(
+      h(
+        "div",
+        { class: "runrow" },
+        h("span", { class: "runtext" }, "Plan ready. Start it:"),
+        h(
+          "span",
+          { class: "runbtns" },
+          button("Ask before edits", { type: "startPlan", mode: "ask" }, true),
+          button("Edit automatically", { type: "startPlan", mode: "auto" }),
+        ),
+      ),
+    );
+  }
+  if (run.changed.length) {
+    const what = run.changed.length === 1 ? run.changed[0]!.split("/").pop()! : `${run.changed.length} files`;
+    rows.push(
+      h(
+        "div",
+        { class: "runrow", title: run.changed.join("\n") },
+        h("span", { class: "runtext" }, `Changed ${what}`),
+        h("span", { class: "runbtns" }, button("Review", { type: "reviewChanges" }), button("Undo all", { type: "undoAll" })),
+      ),
+    );
+  }
+  el.hidden = !rows.length;
+  el.replaceChildren(...rows);
+}
+
 function renderChats(list: ChatListItem[]) {
   return [
     h("div", { class: "chats-head" }, h("span", {}, "Code chats"), h("button", { class: "link", on: { click: () => send({ type: "newChat" }) } }, "New chat")),
@@ -292,20 +498,35 @@ function renderChats(list: ChatListItem[]) {
   ];
 }
 
-function emptyThread(editor: string) {
+function emptyThread(s: Extract<PanelState, { view: "signedIn" }>) {
+  const how =
+    s.agentMode === "plan"
+      ? "Plan mode: AiKhane reads your code and writes a plan. Nothing changes."
+      : s.agentMode === "auto"
+        ? "Edit automatically: changes are saved as AiKhane goes (review or undo them after), and tests, builds and the dev server run by themselves."
+        : "Ask before edits: you see each change first, and keep, adjust or reject it.";
   return h(
     "div",
     { class: "empty" },
     mark(36),
-    h("h2", {}, "Ask about your code"),
+    h("h2", {}, "What should we build?"),
+    h(
+      "p",
+      { class: "lead small" },
+      "Ask a question, or describe a change: AiKhane reads the files it needs, edits them and can run commands (always with your OK).",
+    ),
     h(
       "ul",
       { class: "tips" },
       h("li", {}, "Select code, right-click, ", h("b", {}, "Ask AiKhane about this")),
       h("li", {}, "On an error, use the light bulb: ", h("b", {}, "Fix with AiKhane")),
-      h("li", {}, "Right-click in a file: ", h("b", {}, "Explain this file with AiKhane")),
+      h("li", {}, h("b", {}, "+"), " adds the selection, this file or another file"),
     ),
-    h("p", { class: "small muted" }, `Chats here are saved to your Code workspace, also on the website. Only what you pick is sent from ${editor}.`),
+    h(
+      "p",
+      { class: "small muted" },
+      `${how} It never reads .env files or keys, or anything outside this folder. Chats are saved to your Code workspace, also on the website.`,
+    ),
   );
 }
 
@@ -341,21 +562,102 @@ function renderMarkdown(text: string, index: number, canApply: boolean): HTMLEle
   return box;
 }
 
-function renderMessage(m: UiMessage, index: number): HTMLElement {
-  const who = m.role === "user" ? "You" : "AiKhane";
+const BUTTON_LABEL: Record<ActionButton, string> = {
+  review: "Review",
+  accept: "Accept",
+  reject: "Reject",
+  undo: "Undo",
+  run: "Run",
+  skip: "Don't run",
+  terminal: "Show terminal",
+  stopServer: "Stop",
+};
+const STATUS_LABEL: Partial<Record<string, string>> = {
+  failed: "Failed",
+  denied: "Not allowed",
+  rejected: "Rejected",
+  skipped: "Skipped",
+  undone: "Undone",
+  waiting: "Waiting for you",
+  running: "Running",
+};
+
+/** One action: what it is, how it went, and its buttons while it waits (or Review / Undo after an edit). */
+function actionCard(p: Extract<UiPart, { kind: "action" }>): HTMLElement {
+  const looking = p.type === "read" || p.type === "list" || p.type === "search" || p.type === "problems";
+  const problem = p.status === "failed" || p.status === "denied";
+  // A reason (why it failed or wasn't allowed) gets its own line; a short detail ("exit code 1") stays on the first.
+  const why = problem && (p.detail?.length ?? 0) > 32;
+  const stateMark =
+    p.status === "done"
+      ? h("span", { class: "act-state ok", attrs: { "aria-label": "Done" } }, glyph("check"))
+      : p.status === "running" || p.status === "waiting" || p.status === "pending"
+        ? h("span", { class: "act-state live" }, h("span", { class: "dot" }), STATUS_LABEL[p.status] ?? "")
+        : STATUS_LABEL[p.status]
+          ? h("span", { class: `act-state ${problem ? "bad" : "muted"}` }, STATUS_LABEL[p.status]!)
+          : null;
+  const buttons = (p.buttons ?? []).map((b) =>
+    h(
+      "button",
+      {
+        class: `act-btn${b === "accept" || b === "run" ? " primary-btn" : ""}`,
+        on: { click: () => p.id && send({ type: "action", id: p.id, op: b }) },
+      },
+      b === "undo" ? glyph("undo") : null,
+      BUTTON_LABEL[b],
+    ),
+  );
   return h(
     "div",
-    { class: `msg ${m.role}` },
-    h("div", { class: "who" }, m.role === "assistant" && mark(12), who),
-    m.content && renderMarkdown(m.content, index, Boolean(m.canApply)),
-    m.thinking && !m.content && h("p", { class: "thinking" }, h("span", { class: "dot" }), "Thinking…"),
-    m.streaming && !m.thinking && !m.content && h("p", { class: "thinking" }, h("span", { class: "dot" }), "Writing…"),
+    { class: `act ${looking ? "look" : "change"} st-${p.status}${p.risky && p.status === "waiting" ? " risky" : ""}` },
+    h(
+      "div",
+      { class: "act-row" },
+      h("span", { class: "act-icon" }, glyph(p.type)),
+      h("span", { class: "act-verb" }, p.verb),
+      h("span", { class: "act-target", title: p.target }, p.target.split("\n")[0]!),
+      p.detail && !why && h("span", { class: "act-detail" }, p.detail),
+      stateMark,
+    ),
+    why && h("p", { class: "act-why" }, p.detail),
+    p.prompt && h("p", { class: "act-prompt" }, p.prompt),
+    p.output && commandOutput(p.output, p.status === "running" || p.status === "failed"),
+    buttons.length > 0 && h("div", { class: "act-btns" }, ...buttons),
+  );
+}
+
+/** A command's output, scrolled to its end (the latest lines matter most), also when it's opened later. */
+function commandOutput(text: string, open: boolean): HTMLElement {
+  const pre = h("pre", {}, text);
+  const toEnd = () => requestAnimationFrame(() => (pre.scrollTop = pre.scrollHeight));
+  const box = h("details", { class: "act-out", attrs: open ? { open: "" } : {}, on: { toggle: toEnd } }, h("summary", {}, "Output"), pre);
+  if (open) toEnd();
+  return box;
+}
+
+/**
+ * A message. The person's is a bubble without a label; AiKhane's has a small heading, once per run (its steps follow
+ * each other under it).
+ */
+function renderMessage(m: UiMessage, continued: boolean): HTMLElement {
+  const body = m.parts
+    ? m.parts.map((part) => (part.kind === "text" ? renderMarkdown(part.text, m.index, false) : actionCard(part)))
+    : [m.content ? renderMarkdown(m.content, m.index, Boolean(m.canApply)) : null];
+  const quiet = !m.content && !m.parts?.length;
+  return h(
+    "div",
+    { class: `msg ${m.role}${continued ? " continued" : ""}` },
+    m.role === "assistant" && !continued && h("div", { class: "who" }, mark(12), "AiKhane"),
+    m.role === "user" && h("div", { class: "who" }, "You"),
+    ...body,
+    m.thinking && quiet && h("p", { class: "thinking" }, h("span", { class: "dot" }), "Thinking…"),
+    m.streaming && !m.thinking && quiet && h("p", { class: "thinking" }, h("span", { class: "dot" }), "Writing…"),
     m.error && h("p", { class: "error" }, m.error),
   );
 }
 
 function renderChips(chips: ContextChip[]) {
-  const icon = { selection: "⌶", file: "▤", problem: "!" } as const;
+  const icon = { selection: "edit", file: "read", problem: "problems" } as const;
   return chips.map((c) =>
     h(
       "span",
@@ -363,7 +665,7 @@ function renderChips(chips: ContextChip[]) {
         class: `chip ${c.kind}`,
         title: c.kind === "problem" ? "A problem and the code around it" : c.kind === "file" ? "The whole file" : "The selected code",
       },
-      h("span", { class: "chip-icon" }, icon[c.kind]),
+      h("span", { class: "chip-icon" }, glyph(icon[c.kind])),
       c.label,
       h(
         "button",
@@ -374,88 +676,25 @@ function renderChips(chips: ContextChip[]) {
   );
 }
 
-/** The model menu (Claude-style): opens above the box; each effort with what it's for, a check on the current one. */
-let modelsKey = "";
-function renderModels(models: ModelOption[], current: string) {
-  if (!els) return;
-  const key = JSON.stringify([models, current]);
-  if (key === modelsKey) return;
-  modelsKey = key;
-  const now = models.find((m) => m.id === current) ?? models.find((m) => !m.locked && !m.unavailable);
-  els.model.replaceChildren(h("span", { class: "picker-name" }, now?.name ?? "Model"), glyph("chevron", 12));
-  els.model.title = "Choose how AiKhane answers";
-  els.model.setAttribute("aria-label", `Model: ${now?.name ?? "none"}`);
-  els.menu.replaceChildren(
-    ...models.map((m) => {
-      const unavailable = !m.locked && Boolean(m.unavailable);
-      const chosen = m.id === now?.id;
-      return h(
-        "button",
-        {
-          class: `menu-item${m.locked || unavailable ? " dim" : ""}`,
-          attrs: { role: "menuitemradio", "aria-checked": String(chosen), "aria-disabled": String(m.locked || unavailable), "data-id": m.id },
-          on: { click: () => pickModel(m) },
-        },
-        h("span", { class: "mi-text" }, h("span", { class: "mi-name" }, m.name), m.description && h("span", { class: "mi-desc" }, m.description)),
-        m.locked
-          ? h("span", { class: "mi-upgrade" }, "Upgrade")
-          : unavailable
-            ? h("span", { class: "mi-note" }, "Not available yet")
-            : chosen && h("span", { class: "mi-check" }, glyph("check")),
-      );
-    }),
-  );
-}
-
-function pickModel(m: ModelOption) {
-  if (m.unavailable && !m.locked) return;
-  closeMenu(true);
-  // A plan without it: the website's upgrade page, as on the website.
-  if (m.locked) send({ type: "openWebsite", path: `/upgrade?model=${encodeURIComponent(m.id)}` });
-  else send({ type: "model", id: m.id });
-}
-
-const menuItems = () => [...(els?.menu.querySelectorAll<HTMLButtonElement>(".menu-item") ?? [])];
-
-function openMenu() {
-  if (!els) return;
-  els.menu.hidden = false;
-  els.model.setAttribute("aria-expanded", "true");
-  (menuItems().find((b) => b.getAttribute("aria-checked") === "true") ?? menuItems()[0])?.focus();
-  document.addEventListener("mousedown", outside, true);
-}
-
-function closeMenu(focusTrigger: boolean) {
-  if (!els || els.menu.hidden) return;
-  els.menu.hidden = true;
-  els.model.setAttribute("aria-expanded", "false");
-  document.removeEventListener("mousedown", outside, true);
-  if (focusTrigger) els.model.focus();
-}
-
-function outside(e: MouseEvent) {
-  const t = e.target as Node;
-  if (els && !els.menu.contains(t) && !els.model.contains(t)) closeMenu(false);
-}
-
-function menuKeys(e: KeyboardEvent) {
-  const items = menuItems();
-  const i = items.indexOf(document.activeElement as HTMLButtonElement);
-  const go = (n: number) => items[(n + items.length) % items.length]?.focus();
-  if (e.key === "ArrowDown") go(i + 1);
-  else if (e.key === "ArrowUp") go(i - 1);
-  else if (e.key === "Home") go(0);
-  else if (e.key === "End") go(items.length - 1);
-  else if (e.key === "Escape") closeMenu(true);
-  else if (e.key === "Tab") return closeMenu(false);
-  else return;
-  e.preventDefault();
+function modelItems(models: ModelOption[]): MenuItem[] {
+  return models.map((m) => {
+    const unavailable = !m.locked && Boolean(m.unavailable);
+    return {
+      id: m.id,
+      name: m.name,
+      description: m.description,
+      dim: m.locked || unavailable,
+      badge: m.locked ? "Upgrade" : undefined,
+      note: unavailable ? "Not available yet" : undefined,
+    };
+  });
 }
 
 function renderSignedIn(s: Extract<PanelState, { view: "signedIn" }>) {
   if (view !== "signedIn" || !els) mountSignedIn();
   const e = els!;
   renderLimit(e.limit, s.usage);
+  renderRunbar(e.runbar, s.run);
   e.chats.hidden = !s.showChats;
   e.thread.hidden = s.showChats;
   if (s.showChats) e.chats.replaceChildren(...renderChats(s.chats));
@@ -469,13 +708,14 @@ function renderSignedIn(s: Extract<PanelState, { view: "signedIn" }>) {
   drawnChatId = s.chat.id;
   if (!s.chat.messages.length) {
     drawn = [];
-    e.messages.replaceChildren(emptyThread(s.editor));
+    e.messages.replaceChildren(emptyThread(s));
   } else {
     if (!drawn.length) e.messages.replaceChildren();
     s.chat.messages.forEach((m, i) => {
-      const key = JSON.stringify(m);
+      const continued = m.role === "assistant" && s.chat.messages[i - 1]?.role === "assistant";
+      const key = JSON.stringify([m, continued]);
       if (drawn[i]?.key === key) return;
-      const el = renderMessage(m, i);
+      const el = renderMessage(m, continued);
       if (drawn[i]) drawn[i]!.el.replaceWith(el);
       else e.messages.append(el);
       drawn[i] = { key, el };
@@ -484,12 +724,29 @@ function renderSignedIn(s: Extract<PanelState, { view: "signedIn" }>) {
   }
   if (nearEnd) e.thread.scrollTop = e.thread.scrollHeight;
 
-  e.error.textContent = s.error ?? "";
+  e.error.replaceChildren(
+    s.error ?? "",
+    s.canRetry ? " " : "",
+    s.canRetry ? h("button", { class: "link", on: { click: () => send({ type: "retry" }) } }, "Try again") : "",
+  );
   e.error.hidden = !s.error;
   e.chips.replaceChildren(...renderChips(s.chips));
   e.chips.hidden = !s.chips.length;
-  renderModels(s.models, s.modelId);
-  e.input.placeholder = s.chips.length ? "Ask about the attached code… (or just send)" : "Ask about your code…";
+  const now = s.models.find((m) => m.id === s.modelId) ?? s.models.find((m) => !m.locked && !m.unavailable);
+  e.modelMenu.set(modelItems(s.models), now?.id ?? "", now?.name ?? "Model", "Model");
+  const mode = MODES.find((m) => m.id === s.agentMode) ?? MODES[0]!;
+  e.modeMenu.set(
+    MODES.map((m) => ({ id: m.id, name: m.name, description: m.description })),
+    mode.id,
+    mode.short,
+    "How AiKhane works",
+    mode.id,
+  );
+  e.input.placeholder = s.chips.length
+    ? "Ask about the attached code… (or just send)"
+    : s.agentMode === "plan"
+      ? "What should AiKhane plan?"
+      : "Ask, or describe a change…";
   if (s.draft !== null) {
     e.input.value = s.draft;
     autosize(e.input);

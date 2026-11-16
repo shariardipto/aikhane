@@ -6,8 +6,9 @@ import * as vscode from "vscode";
 import { Api } from "./api.ts";
 import { Auth } from "./auth.ts";
 import { fileContext, problemContext, selectionContext } from "./context.ts";
-import { serverUrl, setDevelopment, userAgent } from "./environment.ts";
+import { isDevelopment, serverUrl, setDevelopment, userAgent } from "./environment.ts";
 import { CodePanel } from "./panel.ts";
+import { ORIGINAL_SCHEME } from "./agent/changes.ts";
 import { createDeviceId } from "./pkce.ts";
 
 const DEVICE_KEY = "aikhane.deviceId";
@@ -40,6 +41,7 @@ export function activate(ctx: vscode.ExtensionContext): void {
     token: async () => auth?.token(),
     headers: () => ({ "user-agent": userAgent(version), "x-ak-device": deviceId }),
     onUnauthorized: () => void auth?.signedOutElsewhere(),
+    development: isDevelopment,
   });
   auth = new Auth(ctx, api);
   const panel = new CodePanel(ctx, api, auth);
@@ -56,8 +58,12 @@ export function activate(ctx: vscode.ExtensionContext): void {
   ctx.subscriptions.push(
     auth.onDidChange(() => void syncSignedIn()),
     vscode.window.registerWebviewViewProvider(CodePanel.viewId, panel, { webviewOptions: { retainContextWhenHidden: true } }),
+    // Dev servers the agent started stop with the editor.
+    panel.agent.servers,
     vscode.window.registerUriHandler({ handleUri: (uri) => auth!.handleUri(uri) }),
     vscode.workspace.registerTextDocumentContentProvider("aikhane-proposed", { provideTextDocumentContent: (uri) => panel.proposal(uri.query) }),
+    // The agent's diffs: the file before its change, on the left.
+    vscode.workspace.registerTextDocumentContentProvider(ORIGINAL_SCHEME, { provideTextDocumentContent: (uri) => panel.agent.changes.original(uri.query) }),
     vscode.languages.registerCodeActionsProvider({ scheme: "file" }, new FixProvider(), { providedCodeActionKinds: [vscode.CodeActionKind.QuickFix] }),
     vscode.workspace.onDidChangeConfiguration((e) => e.affectsConfiguration("aikhane.serverUrl") && void auth!.forget(null)),
 

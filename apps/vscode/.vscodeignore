@@ -6,3 +6,4 @@ build.mjs
 tsconfig.json
 **/*.map
 scripts/**
+vitest.config.mts
