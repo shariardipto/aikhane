@@ -331,3 +331,48 @@ describe("how careful to be with a command", () => {
     expect(parseAgentReply("Let me stop it.\n<stop>npm run").partial).toBe(true);
   });
 });
+
+describe("routine commands stay inside the project", () => {
+  it("git that writes or reads elsewhere, and listings elsewhere, ask first", () => {
+    for (const c of ["git log -p", "git diff src/app.ts", "git show HEAD~1", "ls src", "dir"]) expect([c, commandRisk(c)]).toEqual([c, "routine"]);
+    for (const c of [
+      "git log -p --output=C:/Users/me/Startup/x.bat",
+      "git diff --output x.txt",
+      "git diff --no-index /etc/passwd README.md",
+      "git diff --ext-diff",
+      "git show --textconv HEAD",
+      "ls ../..",
+      "ls /etc",
+      "dir C:/Users",
+      "ls ~",
+    ]) {
+      expect([c, commandRisk(c)]).toEqual([c, "ask"]);
+    }
+  });
+});
+
+describe("results fit in one message", () => {
+  const read = (path: string): AgentAction => ({ type: "read", path });
+
+  it("cuts the longest outputs first, says so, and stays under the limit", () => {
+    const big = "x".repeat(20_000);
+    const text = formatResults(
+      [
+        { action: read("a.ts"), status: "ok", output: big },
+        { action: read("b.ts"), status: "ok", output: big },
+        { action: read("c.ts"), status: "ok", output: "small" },
+      ],
+      "Fix the cart",
+    );
+    expect(text.length).toBeLessThanOrEqual(28_000);
+    expect(text).toContain("cut here to fit the message");
+    expect(text).toContain("small"); // short outputs are kept whole
+    expect(parseResults(text)?.statuses).toEqual(["ok", "ok", "ok"]);
+  });
+
+  it("fits a smaller room when the person's own message takes part of it", () => {
+    const text = formatResults([{ action: read("a.ts"), status: "ok", output: "y".repeat(25_000) }], undefined, [], 10_000);
+    expect(text.length).toBeLessThanOrEqual(10_000);
+    expect(formatResults([{ action: read("a.ts"), status: "ok", output: "short" }]).includes("cut here")).toBe(false);
+  });
+});

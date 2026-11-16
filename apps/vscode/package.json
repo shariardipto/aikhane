@@ -153,7 +153,8 @@
         "aikhane.serverUrl": {
           "type": "string",
           "default": "https://aikhane.com",
-          "description": "The AiKhane address. Change it only for testing (for example http://localhost:5173)."
+          "scope": "application",
+          "description": "The AiKhane address, in your user settings only (a project's settings can't change it). Change it only for testing (for example http://localhost:5173)."
         }
       }
     }

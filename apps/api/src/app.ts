@@ -56,11 +56,12 @@ export function createApp() {
 
   app.use("/api/*", requestScope);
   app.on(["GET", "POST"], "/api/auth/*", async (c) => {
-    // A code editor's sign-in (a bearer token) can only check itself and sign out; account changes happen on the website.
-    const bearer = c.req.header("authorization")?.match(/^Bearer\s+([^.\s]+)/i)?.[1];
-    if (bearer && !["/api/auth/get-session", "/api/auth/sign-out"].includes(c.req.path)) {
-      const session = await c.var.prisma.session.findUnique({ where: { token: decodeURIComponent(bearer) }, select: { client: true } });
-      if (isEditorSession(session)) throw new ApiError(403, "forbidden", "Open AiKhane in your browser for this.");
+    // A code editor's sign-in can only check itself and sign out; account changes happen on the website. Checked on
+    // the session itself, however it's sent (bearer token or cookie), not on how the request looks.
+    const sent = c.req.header("authorization") || c.req.header("cookie");
+    if (sent && !["/api/auth/get-session", "/api/auth/sign-out"].includes(c.req.path)) {
+      const current = await c.var.auth.api.getSession({ headers: c.req.raw.headers }).catch(() => null);
+      if (isEditorSession(current?.session)) throw new ApiError(403, "forbidden", "Open AiKhane in your browser for this.");
     }
     return c.var.auth.handler(c.req.raw);
   });

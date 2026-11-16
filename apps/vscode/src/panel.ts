@@ -17,13 +17,14 @@ import { AgentRunner, type ActionState } from "./agent/runner.ts";
 import { describeProject } from "./agent/workspace.ts";
 import {
   actionTitle,
-  addNotes,
   AGENT_MODES,
   AGENT_STEP_LIMIT,
   formatResults,
+  RESULTS_MAX_CHARS,
   parseAgentReply,
   parseResults,
   visibleUserText,
+  type ActionResult,
   type ResultStatus,
 } from "@repo/shared/agent";
 
@@ -47,9 +48,18 @@ interface Message extends Omit<UiMessage, "index" | "parts"> {
   actions?: ActionState[];
 }
 
+/** Results not sent yet (the run stopped, was rejected or paused), with notes about what the person did since. */
+interface Pending {
+  results: ActionResult[];
+  task: string;
+  notes: string[];
+}
+
 interface Me {
   user: { name: string; email: string };
   usage: UsageWindow[];
+  /** Devices this sign-in signed out (the 3-device limit), told once. */
+  signedOutDevices?: Array<{ browser: string | null; os: string | null; city: string | null; country: string | null }>;
 }
 
 export class CodePanel implements vscode.WebviewViewProvider {
@@ -72,7 +82,7 @@ export class CodePanel implements vscode.WebviewViewProvider {
   private agentMode: AgentMode = "ask";
   readonly agent = new AgentRunner(() => this.postSoon());
   /** Results not sent yet (the run stopped, was rejected or paused): they go before the next message. */
-  private pendingResults: string | null = null;
+  private pendingResults: Pending | null = null;
   /** What the person did since (undid a change…), for the model with the next message. */
   private notes: string[] = [];
   /** The person's latest request, repeated with results (early messages can drop out of the model's view). */
@@ -200,6 +210,13 @@ export class CodePanel implements vscode.WebviewViewProvider {
       try {
         const [me, models] = await Promise.all([this.api.request<Me>("/api/me"), this.api.request<{ models: ModelOption[] }>("/api/models")]);
         this.me = me;
+        // Connecting this editor signed out another device (the 3-device limit): say which, once.
+        if (me.signedOutDevices?.length) {
+          const which = me.signedOutDevices
+            .map((d) => [[d.browser, d.os].filter(Boolean).join(" on ") || "A device", d.city].filter(Boolean).join(", "))
+            .join("; ");
+          void vscode.window.showInformationMessage(`AiKhane: signed in. To stay within 3 devices, this signed out ${which}.`);
+        }
         this.models = models.models.map((m) => ({ id: m.id, name: m.name, description: m.description, locked: m.locked, unavailable: m.unavailable }));
         const usable = (id: string) => this.models.some((m) => m.id === id && !m.locked && !m.unavailable);
         if (!usable(this.modelId)) this.modelId = usable("smart") ? "smart" : (this.models.find((m) => !m.locked && !m.unavailable)?.id ?? "smart");
@@ -428,10 +445,17 @@ export class CodePanel implements vscode.WebviewViewProvider {
     if (this.abort) return;
     const items = this.chips;
     const own = buildMessage(text, items);
-    const notes = this.notes;
-    let before = this.pendingResults;
-    if (notes.length) before = before ? addNotes(before, notes) : formatResults([], undefined, notes);
-    if (!own && !before) return;
+    if (own.length > MAX_MESSAGE) {
+      this.error = "That's too long for one message. Remove an attached file or select less code.";
+      return this.post();
+    }
+    // Results waiting from the last run (and what the person did since) go first, fitted into the room left.
+    const notes = [...(this.pendingResults?.notes ?? []), ...this.notes];
+    const carried: Pending | null =
+      this.pendingResults?.results.length || notes.length ? { ...(this.pendingResults ?? { results: [], task: "" }), notes } : null;
+    if (!own && !carried) return;
+    const room = Math.min(RESULTS_MAX_CHARS, MAX_MESSAGE - (own ? own.length + 2 : 0));
+    const before = carried ? formatResults(carried.results, carried.task, carried.notes, room) : null;
     const content = before && own ? `${before}\n\n${own}` : (before ?? own);
     if (content.length > MAX_MESSAGE) {
       this.error = "That's too long for one message. Remove an attached file or select less code.";
@@ -451,6 +475,9 @@ export class CodePanel implements vscode.WebviewViewProvider {
     this.chips = [];
     this.showChats = false;
     const abort = (this.abort = new AbortController());
+    // This run's chat: if the person opens another one (or a new one), the run leaves the panel's state alone.
+    const chat = this.chat;
+    const moved = () => this.chat !== chat;
     let project: string | undefined;
     try {
       project = await describeProject(this.agent.servers.runningCommands());
@@ -458,22 +485,26 @@ export class CodePanel implements vscode.WebviewViewProvider {
       project = undefined;
     }
     let next = content;
+    /** What `next` carries, kept for the next message if it isn't sent. */
+    let current = carried;
     let target = items.find((i) => i.target)?.target;
     try {
       for (;;) {
+        if (moved()) break;
         const step = await this.step(next, abort, target, project);
+        if (moved()) break;
         if (step === "limit") {
           // Not sent. The person's message goes back in the box; results wait for the next message.
           if (next === content && own) {
             this.chips = items;
             this.draft = text;
-            this.pendingResults = before;
-          } else this.pendingResults = next;
+          }
+          this.pendingResults = current;
           break;
         }
         if (!step) {
           // Failed or stopped before the reply was saved: keep the results for the next message.
-          this.pendingResults = next === content ? before : next;
+          this.pendingResults = current;
           break;
         }
         target = undefined; // only the first reply is about the attached code
@@ -486,13 +517,15 @@ export class CodePanel implements vscode.WebviewViewProvider {
         step.actions = this.agent.prepare(parsed.actions.length);
         this.postSoon();
         const { results, halted } = await this.agent.execute(parsed.actions, step.actions, this.agentMode, abort.signal);
-        next = formatResults(results, this.task, this.takeNotes());
+        if (moved()) break;
+        current = { results, task: this.task, notes: this.takeNotes() };
+        next = formatResults(current.results, current.task, current.notes);
         if (halted || abort.signal.aborted) {
-          this.pendingResults = next;
+          this.pendingResults = current;
           break;
         }
         if (this.steps >= AGENT_STEP_LIMIT) {
-          this.pendingResults = next;
+          this.pendingResults = current;
           this.paused = true;
           break;
         }
@@ -519,7 +552,9 @@ export class CodePanel implements vscode.WebviewViewProvider {
   ): Promise<Message | null | "limit"> {
     const asked: Message = { role: "user", content };
     const reply: Message = { role: "assistant", content: "", streaming: true, target };
-    this.chat.messages.push(asked, reply);
+    // This chat, even if the person opens another one meanwhile.
+    const chat = this.chat;
+    chat.messages.push(asked, reply);
     this.post();
     try {
       await this.api.chat<ChatEvent>(
@@ -528,11 +563,11 @@ export class CodePanel implements vscode.WebviewViewProvider {
           modelId: this.modelId,
           content,
           agent: { mode: this.agentMode, ...(project ? { project } : {}) },
-          ...(this.chat.id ? { conversationId: this.chat.id } : {}),
+          ...(chat.id ? { conversationId: chat.id } : {}),
         },
         abort.signal,
         (e) => {
-          if (e.type === "meta" && e.conversationId) this.chat.id = e.conversationId;
+          if (e.type === "meta" && e.conversationId) chat.id = e.conversationId;
           else if (e.type === "thinking") reply.thinking = true;
           else if (e.type === "delta") {
             reply.thinking = false;
@@ -551,8 +586,8 @@ export class CodePanel implements vscode.WebviewViewProvider {
       if (err instanceof ApiError && err.code === "limit_reached") {
         // The notice above the message box says which limit and when it resets.
         this.limitReached(err.details);
-        const at = this.chat.messages.indexOf(asked);
-        if (at >= 0) this.chat.messages.splice(at, 2); // (not if another chat was opened meanwhile)
+        const at = chat.messages.indexOf(asked);
+        if (at >= 0) chat.messages.splice(at, 2);
         return "limit";
       }
       reply.error = err instanceof ApiError ? err.message : `Something went wrong: ${(err as Error).message}`;

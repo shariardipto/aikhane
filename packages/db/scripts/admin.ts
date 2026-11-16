@@ -15,16 +15,13 @@ export const isEmail = (s: string | undefined): s is string => Boolean(s && /^[^
 export type MakeAdminResult = { created: true; email: string; password: string } | { created: false; email: string; wasAdmin: boolean };
 
 /**
- * Makes `email` an admin: a new account with a made-up password, or an existing account given the admin role
- * (keeping its own password).
+ * A new admin account with a made-up password. An account that already has the email is left as it is (sign-up
+ * emails aren't verified, so it may not be the person running this): resetAdminPassword takes it over deliberately.
  */
 export async function makeAdmin(prisma: PrismaClient, rawEmail: string, name?: string): Promise<MakeAdminResult> {
   const email = rawEmail.trim().toLowerCase();
   const existing = await prisma.user.findUnique({ where: { email }, select: { id: true, role: true } });
-  if (existing) {
-    if (existing.role !== "admin") await prisma.user.update({ where: { id: existing.id }, data: { role: "admin" } });
-    return { created: false, email, wasAdmin: existing.role === "admin" };
-  }
+  if (existing) return { created: false, email, wasAdmin: existing.role === "admin" };
   const password = newPassword();
   const id = newId();
   await prisma.user.create({

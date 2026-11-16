@@ -25,9 +25,13 @@ export function setDevelopment(on: boolean) {
 }
 export const isDevelopment = () => development;
 
+/**
+ * Where AiKhane is: the person's own (user) setting only. A project's .vscode/settings.json is ignored, or a cloned
+ * repository could send this editor's sign-in and the project's files to a server of its choosing.
+ */
 export function serverUrl(): string {
   const config = vscode.workspace.getConfiguration("aikhane").inspect<string>("serverUrl");
-  const chosen = config?.workspaceFolderValue ?? config?.workspaceValue ?? config?.globalValue;
+  const chosen = config?.globalValue;
   const url = chosen || (development ? "http://localhost:5173" : config?.defaultValue) || "https://aikhane.com";
   return url.replace(/\/+$/, "");
 }

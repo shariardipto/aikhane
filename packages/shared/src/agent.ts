@@ -425,19 +425,37 @@ export function actionSummary(a: AgentAction): string {
   }
 }
 
+/** Most characters a results message may have: the API takes 32,000 a message, and the person may add their own. */
+export const RESULTS_MAX_CHARS = 28_000;
+
 /**
  * The message that carries results back to the model, with a reminder of the task (early messages may drop out)
- * and notes about what the person did meanwhile ("The user undid your change to src/app.ts.").
+ * and notes about what the person did meanwhile ("The user undid your change to src/app.ts."). Longer than
+ * maxChars (two big files read in one step), the longest outputs are cut first, each saying so, until it fits.
  */
-export function formatResults(results: ActionResult[], task?: string, notes: string[] = []): string {
-  const out = ["<results>"];
-  if (task?.trim()) out.push(`<task>${task.trim().slice(0, 500)}</task>`);
-  for (const note of notes) out.push(`<note>${note}</note>`);
-  results.forEach((r, i) => {
-    out.push(`<result n="${i + 1}" for="${attr(actionSummary(r.action))}" status="${r.status}">`, r.output.replace(/<\/results>/g, "</ results>"), "</result>");
-  });
-  out.push("</results>");
-  return out.join("\n");
+export function formatResults(results: ActionResult[], task?: string, notes: string[] = [], maxChars = RESULTS_MAX_CHARS): string {
+  const render = (outputs: string[]) => {
+    const out = ["<results>"];
+    if (task?.trim()) out.push(`<task>${task.trim().slice(0, 500)}</task>`);
+    for (const note of notes) out.push(`<note>${note}</note>`);
+    results.forEach((r, i) => {
+      out.push(`<result n="${i + 1}" for="${attr(actionSummary(r.action))}" status="${r.status}">`, outputs[i]!, "</result>");
+    });
+    out.push("</results>");
+    return out.join("\n");
+  };
+  const outputs = results.map((r) => r.output.replace(/<\/results>/g, "</ results>"));
+  let text = render(outputs);
+  for (let rounds = 0; text.length > maxChars && rounds < 50; rounds++) {
+    const i = outputs.reduce((best, o, j) => (o.length > outputs[best]!.length ? j : best), 0);
+    const longest = outputs[i];
+    if (longest === undefined) break;
+    const keep = Math.max(300, longest.length - (text.length - maxChars) - 160);
+    if (keep >= longest.length) break; // nothing left to cut
+    outputs[i] = `${longest.slice(0, keep)}\n… (cut here to fit the message: ${longest.length - keep} more characters; read a smaller part if you need them)`;
+    text = render(outputs);
+  }
+  return text;
 }
 
 /** Notes added to results already written (the person undid something before sending their next message). */

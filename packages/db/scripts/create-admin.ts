@@ -27,7 +27,13 @@ try {
   } else {
     const result = await makeAdmin(prisma, email, nameParts.join(" "));
     if (result.created) console.log(`Admin created.\n  email:    ${email}\n  password: ${result.password}\nSave this password now; it won't be shown again.`);
-    else console.log(`${email} already exists and is now an admin. Sign in with its current password, or re-run with --reset-password.`);
+    else if (result.wasAdmin) console.log(`${email} is already an admin. Forgot the password? Re-run with --reset-password.`);
+    else
+      console.log(
+        `${email} already has an account, so it wasn't made an admin (anyone can sign up with any email).\n` +
+          `  To make it an admin with a new password, signed out everywhere: pnpm admin:create ${email} --reset-password\n` +
+          `  If you're sure it's yours and want to keep its password: pnpm admin:promote ${email}`,
+      );
   }
 } finally {
   await prisma.$disconnect();

@@ -75,7 +75,11 @@ async function main() {
 /**
  * The default admin: ADMIN_EMAIL (and optionally ADMIN_NAME) in .env, made only while there's no admin yet, so a new
  * setup or server always gets one and re-running never touches existing admins. A new account gets a made-up
- * password, printed once; an existing account with that email keeps its own password.
+ * password, printed once.
+ *
+ * An account that already has that email is never made admin here: sign-up emails aren't verified, so someone else
+ * could have registered it first. `pnpm admin:create <email> --reset-password` takes it over deliberately (a new
+ * password, every session signed out).
  */
 async function defaultAdmin() {
   const admins = await prisma.user.count({ where: { role: "admin" } });
@@ -93,14 +97,18 @@ async function defaultAdmin() {
     process.exitCode = 1;
     return;
   }
+  if (await prisma.user.findUnique({ where: { email }, select: { id: true } })) {
+    console.warn(
+      `Admin: an account with ${email} already exists, so it wasn't made an admin (anyone could have signed up with that email).\n` +
+        `  If it's yours, run \`pnpm admin:create ${email} --reset-password\`: it becomes an admin with a new password and is signed out everywhere.`,
+    );
+    process.exitCode = 1;
+    return;
+  }
   const result = await makeAdmin(prisma, email, process.env.ADMIN_NAME);
   if (result.created) {
     console.log(
       `Admin created (the default admin from ADMIN_EMAIL).\n  email:    ${email}\n  password: ${result.password}\nSave this password now; it won't be shown again.`,
-    );
-  } else {
-    console.log(
-      `Admin: ${email} already had an account and is now an admin. Sign in with its password, or run \`pnpm admin:create ${email} --reset-password\`.`,
     );
   }
 }

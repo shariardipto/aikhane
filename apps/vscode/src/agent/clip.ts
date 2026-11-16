@@ -78,11 +78,24 @@ const ROUTINE = [
   /^(ls|dir|pwd|whoami|where|which)(\s+[\w./\:-]+)*$/,
 ];
 
+/**
+ * Options that make a read-only command reach outside the project: write a file anywhere (--output), run a configured
+ * program (--ext-diff, --textconv), or compare files outside the repository (--no-index).
+ */
+const REACHES_OUT = /(^|\s)(--output|--ext-diff|--textconv|--no-index|--open-files-in-pager)\b|(^|\s)-o\S*/;
+
+/** A path argument that leaves the project folder: absolute (/x, C:\x, \\server) or going up (..). */
+const OUTSIDE_PATH = /(^|\s)(\/|\\|[a-z]:|~)|\.\./;
+
 export function commandRisk(command: string): CommandRisk {
   const c = command.trim();
   const lower = c.toLowerCase();
   if (RISKY.some((re) => re.test(lower) || re.test(c))) return "risky";
   // Chaining, pipes, redirects and substitutions make a plain-looking command something else.
   if (/[;&|<>`$]|\r|\n/.test(c)) return "ask";
-  return ROUTINE.some((re) => re.test(lower)) ? "routine" : "ask";
+  if (!ROUTINE.some((re) => re.test(lower))) return "ask";
+  // Routine commands stay inside the project: git can't write or read elsewhere, listings can't look elsewhere.
+  if (/^git\s/.test(lower) && REACHES_OUT.test(lower)) return "ask";
+  if (/^(ls|dir)\b/.test(lower) && OUTSIDE_PATH.test(lower.replace(/^(ls|dir)/, ""))) return "ask";
+  return "routine";
 }

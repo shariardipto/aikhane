@@ -92,15 +92,18 @@ feedbackRoutes.post("/bugs", async (c) => {
   let conversationId: string | null = null;
   let messageId: string | null = null;
   let modelId: string | null = null;
+  /** The reported reply's time: the conversation is kept up to it. */
+  let replyAt: Date | null = null;
   if (body.conversationId) {
     conversationId = (await prisma.conversation.findFirst({ where: { id: body.conversationId, userId: user.id }, select: { id: true } }))?.id ?? null;
   }
   if (body.messageId) {
     const saved = await prisma.message.findFirst({
       where: { id: body.messageId, conversation: { userId: user.id } },
-      select: { id: true, conversationId: true, modelId: true },
+      select: { id: true, conversationId: true, modelId: true, createdAt: true },
     });
     if (saved) {
+      replyAt = saved.createdAt;
       messageId = saved.id;
       conversationId ??= saved.conversationId;
       modelId = saved.modelId;
@@ -119,11 +122,14 @@ feedbackRoutes.post("/bugs", async (c) => {
   let transcript: Array<{ role: "user" | "assistant"; content: string }> | null = null;
   if (body.includeChat) {
     if (conversationId) {
-      const rows = await prisma.message.findMany({ where: { conversationId }, orderBy: { createdAt: "asc" }, select: { id: true, role: true, content: true } });
-      const end = messageId ? rows.findIndex((r) => r.id === messageId) : -1;
-      transcript = (end >= 0 ? rows.slice(0, end + 1) : rows)
-        .slice(-TRANSCRIPT_MESSAGES)
-        .map((r) => ({ role: r.role === "USER" ? ("user" as const) : ("assistant" as const), content: r.content.slice(0, 8000) }));
+      // The last messages up to the reply (or the chat's latest): only those are read, however long the chat is.
+      const rows = await prisma.message.findMany({
+        where: { conversationId, ...(replyAt ? { createdAt: { lte: replyAt } } : {}) },
+        orderBy: { createdAt: "desc" },
+        take: TRANSCRIPT_MESSAGES,
+        select: { role: true, content: true },
+      });
+      transcript = rows.reverse().map((r) => ({ role: r.role === "USER" ? ("user" as const) : ("assistant" as const), content: r.content.slice(0, 8000) }));
     } else if (body.transcript?.length) {
       // A chat that isn't saved (guest, incognito): what the app had on screen.
       transcript = body.transcript.slice(-TRANSCRIPT_MESSAGES);

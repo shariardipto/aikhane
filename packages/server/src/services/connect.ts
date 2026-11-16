@@ -14,6 +14,7 @@
 import type { PrismaClient } from "@repo/db";
 import { EDITOR_SCHEMES } from "@repo/shared";
 import { enforceDeviceLimit, requestPlace } from "./devices.ts";
+import { clientIp } from "./plan.ts";
 
 /** The extension's id in the marketplaces: publisher "aikhane", name "aikhane". */
 export const EXTENSION_ID = "aikhane.aikhane";
@@ -98,6 +99,7 @@ export async function finishEditorConnect(prisma: Db, input: { code: string; ver
   if (!user || user.isAnonymous || banned || user.deactivatedAt) return { ok: false, reason: "account" };
 
   const headers = input.request.headers;
+  const ip = clientIp(headers);
   const token = randomString(32);
   const session = await prisma.session.create({
     data: {
@@ -105,7 +107,7 @@ export async function finishEditorConnect(prisma: Db, input: { code: string; ver
       token,
       userId: user.id,
       expiresAt: new Date(now.getTime() + SESSION_DAYS * 86_400_000),
-      ipAddress: headers.get("cf-connecting-ip") ?? headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? null,
+      ipAddress: ip === "local" ? null : ip,
       userAgent: headers.get("user-agent"),
       ...requestPlace(input.request),
       lastActiveAt: now,

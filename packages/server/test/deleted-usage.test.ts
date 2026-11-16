@@ -109,4 +109,29 @@ describe("deleted accounts' usage", () => {
     await carryOverUsage(db, "new", PHONE, SECRET, now);
     expect(windows.find((w) => w.userId === "new" && w.kind === "WEEKLY")!.tokensUsed).toBe(800);
   });
+
+  it("a saved window that has ended since carries nothing, and never replaces a running one", async () => {
+    const { db, windows } = fakeDb([
+      // The deleted account's 5-hour window started 6 days ago: it reset long since.
+      { userId: "old", kind: "FIVE_HOUR", startedAt: hoursAgo(6 * 24), tokensUsed: 2000 },
+      { userId: "new", kind: "FIVE_HOUR", startedAt: hoursAgo(1), tokensUsed: 500 },
+    ]);
+    await rememberUsage(db, { id: "old", phoneNumber: PHONE, phoneNumberVerified: true }, SECRET, now);
+    await carryOverUsage(db, "new", PHONE, SECRET, now);
+    const mine = windows.find((w) => w.userId === "new" && w.kind === "FIVE_HOUR")!;
+    expect(mine.tokensUsed).toBe(500);
+    expect(mine.startedAt).toEqual(hoursAgo(1));
+  });
+
+  it("a running saved window replaces one of the new account's that has already ended", async () => {
+    const { db, windows } = fakeDb([
+      { userId: "old", kind: "FIVE_HOUR", startedAt: hoursAgo(2), tokensUsed: 300 },
+      // The new account's own window ended (started 6 hours ago): it counts as empty.
+      { userId: "new", kind: "FIVE_HOUR", startedAt: hoursAgo(6), tokensUsed: 900 },
+    ]);
+    await rememberUsage(db, { id: "old", phoneNumber: PHONE, phoneNumberVerified: true }, SECRET, now);
+    await carryOverUsage(db, "new", PHONE, SECRET, now);
+    const mine = windows.find((w) => w.userId === "new" && w.kind === "FIVE_HOUR")!;
+    expect(mine).toMatchObject({ tokensUsed: 300, startedAt: hoursAgo(2) });
+  });
 });

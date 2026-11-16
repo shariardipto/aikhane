@@ -5,6 +5,7 @@
  * usage, and the saved row is removed. Nothing else from the old account is kept or restored: the person can sign up
  * again straight away, they just don't get fresh limits by deleting.
  */
+import { WINDOW_MS } from "@repo/core";
 import type { PrismaClient } from "@repo/db";
 import { hashIp } from "./plan.ts";
 
@@ -47,7 +48,8 @@ export async function rememberUsage(
 
 /**
  * Called when an account verifies a phone number: if a deleted account with that number left usage behind, this
- * account continues from it (a window keeps whichever has used more). The saved row is removed either way.
+ * account continues from it. Only saved windows still running count, and a window keeps whichever running one has
+ * used more (an ended window is as good as empty). The saved row is removed either way.
  */
 export async function carryOverUsage(prisma: Db, userId: string, phoneNumber: string, secret: string, now = new Date()): Promise<boolean> {
   const hash = await phoneHash(phoneNumber, secret);
@@ -55,10 +57,13 @@ export async function carryOverUsage(prisma: Db, userId: string, phoneNumber: st
   if (!saved) return false;
   await prisma.deletedUsage.delete({ where: { phoneHash: hash } }).catch(() => {});
   if (saved.expiresAt <= now) return false;
+  const running = (kind: Kind, startedAt: Date) => now.getTime() < startedAt.getTime() + WINDOW_MS[kind];
   for (const w of saved.windows as unknown as SavedWindow[]) {
+    const startedAt = new Date(w.startedAt);
+    if (!running(w.kind, startedAt)) continue; // it has reset since: nothing left to carry
     const existing = await prisma.usageWindow.findUnique({ where: { userId_kind: { userId, kind: w.kind } } });
-    if (existing && existing.tokensUsed >= w.tokensUsed) continue;
-    const data = { startedAt: new Date(w.startedAt), tokensUsed: w.tokensUsed };
+    if (existing && running(w.kind, existing.startedAt) && existing.tokensUsed >= w.tokensUsed) continue;
+    const data = { startedAt, tokensUsed: w.tokensUsed };
     await prisma.usageWindow.upsert({ where: { userId_kind: { userId, kind: w.kind } }, create: { userId, kind: w.kind, ...data }, update: data });
   }
   return true;
