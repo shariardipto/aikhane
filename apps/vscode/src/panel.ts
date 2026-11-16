@@ -283,7 +283,8 @@ export class CodePanel implements vscode.WebviewViewProvider {
       case "apply":
         return this.apply(m.code, m.messageIndex);
       case "openWebsite":
-        return void vscode.env.openExternal(vscode.Uri.parse(`${serverUrl()}${m.path ?? "/code"}`));
+        // A page on AiKhane's site only (e.g. /upgrade?model=code from a locked effort).
+        return void vscode.env.openExternal(vscode.Uri.parse(`${serverUrl()}${m.path && /^\/(?!\/)/.test(m.path) ? m.path : "/code"}`));
       case "openLink":
         if (/^https?:\/\//i.test(m.url)) void vscode.env.openExternal(vscode.Uri.parse(m.url));
         return;

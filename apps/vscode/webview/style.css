@@ -1,11 +1,18 @@
-/* The AiKhane panel. VS Code's own theme colours and fonts, so it fits any theme; AiKhane's red only on the logo's eye. */
+/* The AiKhane panel. VS Code's own theme colours and fonts, so it fits any theme, with AiKhane's red as the accent:
+   the logo's eye, Send and Sign in, the message box while typing, focus rings, Apply and the panel's links. */
 
 :root {
-  --ak-red: #e2483a;
+  --ak-red: #e2483a; /* the logo's eye, notices, the focus border (3.2:1 on the input, enough for a border) */
+  --ak-fill: #d23b2b; /* buttons: white text on it is 4.8:1 */
+  --ak-fill-hover: #bb3326; /* 5.8:1 */
+  --ak-red-text: #f47a6e; /* red text: 4.9:1 or more on every dark surface (sidebar, code bar, input) */
+  --ak-on-red: #fff;
   --gap: 10px;
 }
 body.vscode-light {
   --ak-red: #d23b2b;
+  --ak-fill-hover: #b83224;
+  --ak-red-text: #b83224; /* 4.7:1 or more on every light surface */
 }
 
 * {
@@ -45,16 +52,16 @@ button.primary {
   padding: 6px 12px;
   border: 1px solid var(--vscode-button-border, transparent);
   border-radius: 2px;
-  color: var(--vscode-button-foreground);
-  background: var(--vscode-button-background);
+  color: var(--ak-on-red);
+  background: var(--ak-fill);
 }
 button.primary:hover {
-  background: var(--vscode-button-hoverBackground);
+  background: var(--ak-fill-hover);
 }
 button.link {
   padding: 0;
   border: 0;
-  color: var(--vscode-textLink-foreground);
+  color: var(--ak-red-text);
   background: none;
 }
 button.link:hover {
@@ -75,7 +82,7 @@ button.icon:hover {
 button:focus-visible,
 textarea:focus,
 select:focus {
-  outline: 1px solid var(--vscode-focusBorder);
+  outline: 1px solid var(--ak-red);
   outline-offset: -1px;
 }
 
@@ -312,7 +319,7 @@ select:focus {
   background: var(--vscode-toolbar-hoverBackground);
 }
 .code-bar button.apply {
-  color: var(--vscode-textLink-foreground);
+  color: var(--ak-red-text);
   font-weight: 600;
 }
 
@@ -373,6 +380,7 @@ select:focus {
 }
 /* The message box: chips, the message, and a toolbar (+, model, send) in one rounded field. */
 .box {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -383,7 +391,7 @@ select:focus {
   cursor: text;
 }
 .box:focus-within {
-  border-color: var(--vscode-focusBorder);
+  border-color: var(--ak-red);
 }
 .box .chips {
   padding: 0 2px 2px;
@@ -432,51 +440,97 @@ button.tool:hover {
   color: var(--vscode-foreground);
   background: var(--vscode-toolbar-hoverBackground);
 }
-/* The model: plain text with a chevron, a button-like hover; the list is the native one. */
-.picker {
-  position: relative;
+/* The model: its name and a chevron; the menu opens above the box (Claude-style). */
+button.picker {
   display: inline-flex;
+  align-items: center;
+  gap: 3px;
   min-width: 0;
-  color: var(--vscode-descriptionForeground);
-}
-.picker:hover {
-  color: var(--vscode-foreground);
-}
-.picker::after {
-  content: "";
-  position: absolute;
-  top: 50%;
-  right: 8px;
-  width: 4px;
-  height: 4px;
-  border-right: 1.5px solid currentColor;
-  border-bottom: 1.5px solid currentColor;
-  transform: translateY(-70%) rotate(45deg);
-  pointer-events: none;
-}
-select.model {
-  appearance: none;
-  field-sizing: content;
-  min-width: 0;
-  max-width: 100%;
   height: 24px;
-  padding: 0 20px 0 6px;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  padding: 0 6px;
   border: 0;
   border-radius: 5px;
-  color: inherit;
+  color: var(--vscode-descriptionForeground);
   background: none;
-  font: inherit;
   font-size: 0.92em;
-  cursor: pointer;
 }
-select.model:hover {
+button.picker:hover,
+button.picker[aria-expanded="true"] {
+  color: var(--vscode-foreground);
   background: var(--vscode-toolbar-hoverBackground);
 }
-select.model option {
-  color: var(--vscode-dropdown-foreground);
-  background: var(--vscode-dropdown-background);
+.picker-name {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+button.picker svg {
+  flex: none;
+}
+.menu {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: -1px;
+  z-index: 10;
+  width: min(300px, calc(100% + 2px));
+  padding: 4px;
+  border: 1px solid var(--vscode-menu-border, var(--vscode-widget-border, rgba(128, 128, 128, 0.35)));
+  border-radius: 10px;
+  color: var(--vscode-menu-foreground, var(--vscode-foreground));
+  background: var(--vscode-menu-background, var(--vscode-dropdown-background));
+  box-shadow: 0 8px 24px var(--vscode-widget-shadow, rgba(0, 0, 0, 0.36));
+  cursor: default;
+}
+.menu-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 7px 8px;
+  border: 0;
+  border-radius: 6px;
+  color: inherit;
+  background: none;
+  text-align: left;
+}
+.menu-item:hover,
+.menu-item:focus-visible {
+  outline: none;
+  background: var(--vscode-list-hoverBackground);
+}
+.mi-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.mi-desc {
+  color: var(--vscode-descriptionForeground);
+  font-size: 0.88em;
+  line-height: 1.35;
+}
+.menu-item.dim .mi-name {
+  color: var(--vscode-descriptionForeground);
+}
+.mi-check {
+  display: inline-flex;
+  flex: none;
+  color: var(--ak-red-text);
+}
+.mi-upgrade {
+  flex: none;
+  padding: 1px 8px;
+  border-radius: 999px;
+  color: var(--ak-red-text);
+  background: color-mix(in srgb, var(--ak-red) 14%, transparent);
+  font-size: 0.85em;
+  font-weight: 600;
+}
+.mi-note {
+  flex: none;
+  color: var(--vscode-descriptionForeground);
+  font-size: 0.85em;
 }
 button.send {
   display: inline-flex;
@@ -488,11 +542,11 @@ button.send {
   padding: 0;
   border: 0;
   border-radius: 6px;
-  color: var(--vscode-button-foreground);
-  background: var(--vscode-button-background);
+  color: var(--ak-on-red);
+  background: var(--ak-fill);
 }
 button.send:hover:not(:disabled) {
-  background: var(--vscode-button-hoverBackground);
+  background: var(--ak-fill-hover);
 }
 button.send:disabled {
   cursor: default;

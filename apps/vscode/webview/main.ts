@@ -48,12 +48,12 @@ function mark(size = 28): SVGSVGElement {
 }
 
 /** The composer's line icons (16 × 16, in the text colour). */
-function glyph(name: "add" | "send" | "stop"): SVGSVGElement {
+function glyph(name: "add" | "send" | "stop" | "check" | "chevron", size = 16): SVGSVGElement {
   const ns = "http://www.w3.org/2000/svg";
   const svg = document.createElementNS(ns, "svg");
   svg.setAttribute("viewBox", "0 0 16 16");
-  svg.setAttribute("width", "16");
-  svg.setAttribute("height", "16");
+  svg.setAttribute("width", String(size));
+  svg.setAttribute("height", String(size));
   svg.setAttribute("aria-hidden", "true");
   if (name === "stop") {
     const r = document.createElementNS(ns, "rect");
@@ -62,7 +62,8 @@ function glyph(name: "add" | "send" | "stop"): SVGSVGElement {
     return svg;
   }
   const p = document.createElementNS(ns, "path");
-  p.setAttribute("d", name === "add" ? "M8 3.5v9M3.5 8h9" : "M8 12.5V4M4 7.5 8 3.5l4 4");
+  const d = { add: "M8 3.5v9M3.5 8h9", send: "M8 12.5V4M4 7.5 8 3.5l4 4", check: "M3.5 8.5 6.5 11.5 12.5 4.5", chevron: "M4.5 6.5 8 10l3.5-3.5" };
+  p.setAttribute("d", d[name]);
   for (const [k, v] of Object.entries({ fill: "none", stroke: "currentColor", "stroke-width": "1.6", "stroke-linecap": "round", "stroke-linejoin": "round" })) {
     p.setAttribute(k, v);
   }
@@ -114,7 +115,8 @@ let els: {
   error: HTMLElement;
   chips: HTMLElement;
   input: HTMLTextAreaElement;
-  model: HTMLSelectElement;
+  model: HTMLButtonElement;
+  menu: HTMLElement;
   sendBtn: HTMLButtonElement;
 } | null = null;
 /** What each message was last drawn with, so unchanged ones aren't redrawn. */
@@ -126,9 +128,17 @@ function mountSignedIn() {
   drawn = [];
   drawnChatId = undefined;
   limitKey = "";
+  modelsKey = "";
   const input = h("textarea", { attrs: { rows: "1", placeholder: "Ask about your code…", "aria-label": "Message" } });
   const sendBtn = h("button", { class: "send", on: { click: () => submit() } });
-  const model = h("select", { class: "model", attrs: { "aria-label": "Model" }, on: { change: () => send({ type: "model", id: model.value }) } });
+  const menu = h("div", { class: "menu", attrs: { role: "menu", "aria-label": "Model" } });
+  menu.hidden = true;
+  menu.addEventListener("keydown", menuKeys);
+  const model = h("button", {
+    class: "picker",
+    attrs: { "aria-haspopup": "menu", "aria-expanded": "false" },
+    on: { click: () => (menu.hidden ? openMenu() : closeMenu(true)) },
+  });
   const add = h(
     "button",
     {
@@ -158,6 +168,7 @@ function mountSignedIn() {
     chips: h("div", { class: "chips" }),
     input,
     model,
+    menu,
     sendBtn,
   };
   els.thread.append(els.messages);
@@ -176,9 +187,10 @@ function mountSignedIn() {
           // A click on the box's empty space puts the cursor in the message.
           on: { mousedown: (e) => (e.target as HTMLElement).matches(".box, .toolbar, .spacer") && (e.preventDefault(), input.focus()) },
         },
+        menu,
         els.chips,
         input,
-        h("div", { class: "toolbar" }, add, h("span", { class: "picker" }, model), h("span", { class: "spacer" }), sendBtn),
+        h("div", { class: "toolbar" }, add, model, h("span", { class: "spacer" }), sendBtn),
       ),
     ),
   );
@@ -362,15 +374,82 @@ function renderChips(chips: ContextChip[]) {
   );
 }
 
-function renderModels(select: HTMLSelectElement, models: ModelOption[], current: string) {
-  select.replaceChildren(
+/** The model menu (Claude-style): opens above the box; each effort with what it's for, a check on the current one. */
+let modelsKey = "";
+function renderModels(models: ModelOption[], current: string) {
+  if (!els) return;
+  const key = JSON.stringify([models, current]);
+  if (key === modelsKey) return;
+  modelsKey = key;
+  const now = models.find((m) => m.id === current) ?? models.find((m) => !m.locked && !m.unavailable);
+  els.model.replaceChildren(h("span", { class: "picker-name" }, now?.name ?? "Model"), glyph("chevron", 12));
+  els.model.title = "Choose how AiKhane answers";
+  els.model.setAttribute("aria-label", `Model: ${now?.name ?? "none"}`);
+  els.menu.replaceChildren(
     ...models.map((m) => {
-      const o = h("option", { attrs: { value: m.id } }, m.name + (m.unavailable ? " (not available yet)" : m.locked ? " (upgrade)" : ""));
-      o.disabled = Boolean(m.locked || m.unavailable);
-      o.selected = m.id === current;
-      return o;
+      const unavailable = !m.locked && Boolean(m.unavailable);
+      const chosen = m.id === now?.id;
+      return h(
+        "button",
+        {
+          class: `menu-item${m.locked || unavailable ? " dim" : ""}`,
+          attrs: { role: "menuitemradio", "aria-checked": String(chosen), "aria-disabled": String(m.locked || unavailable), "data-id": m.id },
+          on: { click: () => pickModel(m) },
+        },
+        h("span", { class: "mi-text" }, h("span", { class: "mi-name" }, m.name), m.description && h("span", { class: "mi-desc" }, m.description)),
+        m.locked
+          ? h("span", { class: "mi-upgrade" }, "Upgrade")
+          : unavailable
+            ? h("span", { class: "mi-note" }, "Not available yet")
+            : chosen && h("span", { class: "mi-check" }, glyph("check")),
+      );
     }),
   );
+}
+
+function pickModel(m: ModelOption) {
+  if (m.unavailable && !m.locked) return;
+  closeMenu(true);
+  // A plan without it: the website's upgrade page, as on the website.
+  if (m.locked) send({ type: "openWebsite", path: `/upgrade?model=${encodeURIComponent(m.id)}` });
+  else send({ type: "model", id: m.id });
+}
+
+const menuItems = () => [...(els?.menu.querySelectorAll<HTMLButtonElement>(".menu-item") ?? [])];
+
+function openMenu() {
+  if (!els) return;
+  els.menu.hidden = false;
+  els.model.setAttribute("aria-expanded", "true");
+  (menuItems().find((b) => b.getAttribute("aria-checked") === "true") ?? menuItems()[0])?.focus();
+  document.addEventListener("mousedown", outside, true);
+}
+
+function closeMenu(focusTrigger: boolean) {
+  if (!els || els.menu.hidden) return;
+  els.menu.hidden = true;
+  els.model.setAttribute("aria-expanded", "false");
+  document.removeEventListener("mousedown", outside, true);
+  if (focusTrigger) els.model.focus();
+}
+
+function outside(e: MouseEvent) {
+  const t = e.target as Node;
+  if (els && !els.menu.contains(t) && !els.model.contains(t)) closeMenu(false);
+}
+
+function menuKeys(e: KeyboardEvent) {
+  const items = menuItems();
+  const i = items.indexOf(document.activeElement as HTMLButtonElement);
+  const go = (n: number) => items[(n + items.length) % items.length]?.focus();
+  if (e.key === "ArrowDown") go(i + 1);
+  else if (e.key === "ArrowUp") go(i - 1);
+  else if (e.key === "Home") go(0);
+  else if (e.key === "End") go(items.length - 1);
+  else if (e.key === "Escape") closeMenu(true);
+  else if (e.key === "Tab") return closeMenu(false);
+  else return;
+  e.preventDefault();
 }
 
 function renderSignedIn(s: Extract<PanelState, { view: "signedIn" }>) {
@@ -409,7 +488,7 @@ function renderSignedIn(s: Extract<PanelState, { view: "signedIn" }>) {
   e.error.hidden = !s.error;
   e.chips.replaceChildren(...renderChips(s.chips));
   e.chips.hidden = !s.chips.length;
-  renderModels(e.model, s.models, s.modelId);
+  renderModels(s.models, s.modelId);
   e.input.placeholder = s.chips.length ? "Ask about the attached code… (or just send)" : "Ask about your code…";
   if (s.draft !== null) {
     e.input.value = s.draft;
