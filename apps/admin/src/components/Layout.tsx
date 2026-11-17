@@ -19,7 +19,7 @@ import {
   Wallet,
   X,
 } from "lucide-react";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { NavLink, useLocation } from "react-router";
 import { BRAND } from "@repo/shared";
 import type { AdminMe } from "../../shared/types.ts";
@@ -67,8 +67,28 @@ function useTheme(): [Theme, () => void] {
 export function Layout({ me, children }: { me: AdminMe; children: ReactNode }) {
   const [theme, nextTheme] = useTheme();
   const [open, setOpen] = useState(false);
+  const menuRef = useRef<HTMLDialogElement>(null);
   const location = useLocation();
   useEffect(() => setOpen(false), [location.pathname]);
+  useEffect(() => {
+    const dialog = menuRef.current;
+    if (!dialog || !open) return;
+    dialog.showModal();
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const desktop = window.matchMedia("(min-width: 768px)");
+    const closeOnDesktop = () => {
+      if (desktop.matches) setOpen(false);
+    };
+    desktop.addEventListener("change", closeOnDesktop);
+    return () => {
+      dialog.close();
+      document.body.style.overflow = previous;
+      desktop.removeEventListener("change", closeOnDesktop);
+    };
+  }, [open]);
+  const section =
+    [...NAV].reverse().find((item) => (item.to === "/" ? location.pathname === "/" : location.pathname.startsWith(item.to)))?.label ?? "Admin panel";
 
   const pending = useQuery({
     queryKey: ["payments", "pending-count"],
@@ -107,7 +127,7 @@ export function Layout({ me, children }: { me: AdminMe; children: ReactNode }) {
   const ThemeIcon = theme === "light" ? Sun : theme === "dark" ? Moon : Monitor;
 
   const sidebar = (
-    <nav className="flex h-full flex-col gap-1 p-3" aria-label="Admin sections">
+    <nav className="admin-nav flex h-full flex-col gap-1 p-3" aria-label="Admin sections">
       <div className="mb-4 px-2 pt-1">
         <div className="text-sm font-semibold text-ink">{BRAND.name}</div>
         <div className="text-xs text-ink-2">Admin panel</div>
@@ -117,6 +137,7 @@ export function Layout({ me, children }: { me: AdminMe; children: ReactNode }) {
           key={to}
           to={to}
           end={end}
+          onClick={() => setOpen(false)}
           className={({ isActive }) =>
             cx(
               "flex items-center gap-2.5 rounded-md px-2.5 py-2 text-sm transition-colors",
@@ -174,23 +195,42 @@ export function Layout({ me, children }: { me: AdminMe; children: ReactNode }) {
     <div className="min-h-dvh md:grid md:grid-cols-[232px_1fr]">
       <aside className="sticky top-0 hidden h-dvh border-r border-line bg-surface md:block">{sidebar}</aside>
 
-      <div className="flex items-center justify-between border-b border-line bg-surface px-4 py-3 md:hidden">
-        <span className="text-sm font-semibold">{BRAND.name} admin</span>
-        <button onClick={() => setOpen(true)} aria-label="Open menu" className="text-ink-2">
+      <div className="sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-line bg-surface px-4 py-2 md:hidden">
+        <div className="min-w-0">
+          <span className="text-xs text-ink-2">{BRAND.name} admin</span>
+          <div className="truncate text-sm font-semibold">{section}</div>
+        </div>
+        <button
+          onClick={() => setOpen(true)}
+          aria-label="Open menu"
+          aria-expanded={open}
+          aria-controls="admin-mobile-menu"
+          className="grid size-11 shrink-0 place-items-center rounded-md text-ink-2 hover:bg-surface-2"
+        >
           <Menu className="size-5" />
         </button>
       </div>
-      {open && (
-        <div className="fixed inset-0 z-40 md:hidden">
-          <div className="absolute inset-0 bg-black/40" onClick={() => setOpen(false)} />
-          <aside className="absolute inset-y-0 left-0 w-64 bg-surface">
-            <button onClick={() => setOpen(false)} aria-label="Close menu" className="absolute top-3 right-3 text-ink-2">
-              <X className="size-5" />
-            </button>
-            {sidebar}
-          </aside>
+      <dialog
+        ref={menuRef}
+        id="admin-mobile-menu"
+        aria-label="Admin navigation"
+        onClose={() => setOpen(false)}
+        onClick={(e) => {
+          if (e.target === menuRef.current) setOpen(false);
+        }}
+        className="admin-mobile-menu fixed inset-y-0 left-0 m-0 h-dvh max-h-dvh w-[min(88vw,320px)] max-w-none border-0 bg-surface p-0 text-ink md:hidden"
+      >
+        <div className="relative min-h-full">
+          <button
+            onClick={() => setOpen(false)}
+            aria-label="Close menu"
+            className="absolute top-2 right-2 grid size-11 place-items-center rounded-md text-ink-2 hover:bg-surface-2"
+          >
+            <X className="size-5" />
+          </button>
+          {sidebar}
         </div>
-      )}
+      </dialog>
 
       <main className="min-w-0 px-4 py-6 md:px-8 md:py-8">
         <div className="mx-auto max-w-6xl">{children}</div>

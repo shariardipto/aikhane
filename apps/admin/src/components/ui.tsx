@@ -36,7 +36,7 @@ export function Button({
       {...rest}
       disabled={disabled || loading}
       className={cx(
-        "inline-flex items-center justify-center gap-1.5 rounded-md font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50",
+        "admin-button inline-flex items-center justify-center gap-1.5 rounded-md font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50",
         size === "sm" ? "h-7 px-2.5 text-xs" : "h-9 px-3.5 text-sm",
         VARIANTS[variant],
         className,
@@ -51,7 +51,7 @@ export function Button({
 // ── Form controls ──
 
 const control =
-  "rounded-md border border-line bg-surface px-3 text-sm text-ink placeholder:text-muted focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent-wash disabled:opacity-60";
+  "admin-control rounded-md border border-line bg-surface px-3 text-sm text-ink placeholder:text-muted focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent-wash disabled:opacity-60";
 /** Full width unless the caller sets its own width (two width classes would fight). */
 const width = (className?: string) => (className && /(^|\s)(sm:|md:|lg:)?w-/.test(className) ? undefined : "w-full");
 
@@ -114,7 +114,7 @@ export function Card({
   padded?: boolean;
 }) {
   return (
-    <section className={cx("rounded-xl border border-line bg-surface", className)}>
+    <section className={cx("max-md:min-w-0 rounded-xl border border-line bg-surface", className)}>
       {(title || actions) && (
         <header className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-3">
           {title && <h2 className="text-sm font-semibold text-ink">{title}</h2>}
@@ -128,7 +128,7 @@ export function Card({
 
 export function PageHeader({ title, description, actions }: { title: string; description?: ReactNode; actions?: ReactNode }) {
   return (
-    <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
+    <div className="admin-page-header mb-6 flex flex-wrap items-end justify-between gap-3">
       <div>
         <h1 className="text-xl font-semibold text-ink">{title}</h1>
         {description && <p className="mt-1 max-w-2xl text-sm text-ink-2">{description}</p>}
@@ -172,7 +172,7 @@ export function Empty({ children }: { children: ReactNode }) {
 
 export function Table({ children }: { children: ReactNode }) {
   return (
-    <div className="overflow-x-auto">
+    <div className="admin-table overflow-x-auto" tabIndex={0} role="region" aria-label="Scrollable data table">
       <table className="w-full border-collapse text-sm">{children}</table>
     </div>
   );
@@ -261,7 +261,7 @@ export function Modal({
       onClose={onClose}
       onClick={(e) => e.target === ref.current && onClose()}
       className={cx(
-        "m-auto w-[calc(100vw-2rem)] rounded-2xl border border-line bg-surface p-0 text-ink shadow-xl",
+        "admin-modal m-auto w-[calc(100vw-2rem)] rounded-2xl border border-line bg-surface p-0 text-ink shadow-xl",
         wide === "xl" ? "max-w-3xl" : wide ? "max-w-2xl" : "max-w-md",
       )}
     >

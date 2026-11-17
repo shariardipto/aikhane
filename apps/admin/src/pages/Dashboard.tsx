@@ -65,9 +65,19 @@ export function Dashboard() {
         </div>
       </div>
       <FilterBar exports={tab.exports as readonly string[]} />
+      <label className="mb-4 flex flex-col gap-1.5 text-sm font-medium md:hidden">
+        Dashboard section
+        <Select value={tab.id} onChange={(e) => p.set({ tab: e.target.value === "summary" ? null : e.target.value })}>
+          {TABS.map((t) => (
+            <option key={t.id} value={t.id}>
+              {t.label}
+            </option>
+          ))}
+        </Select>
+      </label>
       {/* Scrolls sideways on narrow screens; the baseline sits inside the scroller so the active
           tab's underline never makes it overflow vertically (no up/down scroll arrows). */}
-      <div className="mb-6 overflow-x-auto overflow-y-hidden" role="tablist" aria-label="Dashboard sections">
+      <div className="mb-6 hidden overflow-x-auto overflow-y-hidden md:block" role="tablist" aria-label="Dashboard sections">
         <div className="flex w-max min-w-full gap-1 border-b border-line">
           {TABS.map((t) => (
             <button
@@ -108,6 +118,7 @@ function FilterBar({ exports }: { exports: readonly string[] }) {
   const compare = p.get("compare") !== "0";
   const options = useQuery({ queryKey: ["analytics-options"], queryFn: () => api<OptionsResponse>("/api/admin/analytics/options"), staleTime: 60_000 });
   const [exportOpen, setExportOpen] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const refresh = useAction(() => api("/api/admin/analytics/refresh", { method: "POST" }), {
     success: "Dashboard refreshed",
     onSuccess: () => void qc.invalidateQueries({ queryKey: ["analytics"] }),
@@ -116,9 +127,9 @@ function FilterBar({ exports }: { exports: readonly string[] }) {
   const keys = (options.data?.keys ?? []).filter((k) => !p.get("provider") || k.providerId === p.get("provider"));
 
   return (
-    <div className="z-20 -mx-4 mb-4 border-b border-line bg-page/95 px-4 py-3 backdrop-blur sm:-mx-6 sm:px-6 lg:sticky lg:top-0">
+    <div className="admin-filters z-20 -mx-4 mb-4 border-b border-line bg-page/95 px-4 py-3 backdrop-blur max-md:relative sm:-mx-6 sm:px-6 lg:sticky lg:top-0">
       <div className="flex flex-wrap items-center gap-2">
-        <div className="flex flex-wrap rounded-lg border border-line bg-surface p-0.5" role="radiogroup" aria-label="Date range">
+        <div className="admin-date-presets flex flex-wrap rounded-lg border border-line bg-surface p-0.5" role="radiogroup" aria-label="Date range">
           {PRESETS.map((r) => (
             <button
               key={r.id}
@@ -140,7 +151,7 @@ function FilterBar({ exports }: { exports: readonly string[] }) {
           ))}
         </div>
         {range === "custom" && (
-          <div className="flex items-center gap-1.5">
+          <div className="admin-custom-dates flex items-center gap-1.5">
             <Input
               type="date"
               aria-label="From"
@@ -165,13 +176,16 @@ function FilterBar({ exports }: { exports: readonly string[] }) {
           <Toggle checked={compare} onChange={(v) => p.set({ compare: v ? null : "0" })} label="Compare with the previous period" />
           Compare
         </label>
-        <div className="ml-auto flex items-center gap-2">
-          <div className="relative">
+        <div className="admin-dashboard-actions ml-auto flex items-center gap-2">
+          <div className="md:relative">
             <Button size="sm" onClick={() => setExportOpen((o) => !o)} aria-expanded={exportOpen}>
               <Download className="size-3.5" aria-hidden /> Export
             </Button>
             {exportOpen && (
-              <div className="absolute right-0 z-30 mt-1 w-64 rounded-lg border border-line bg-surface p-1 shadow-lg" onMouseLeave={() => setExportOpen(false)}>
+              <div
+                className="absolute right-0 z-30 mt-1 w-64 rounded-lg border border-line bg-surface p-1 shadow-lg max-md:inset-x-4 max-md:w-auto"
+                onMouseLeave={() => setExportOpen(false)}
+              >
                 <div className="px-2 py-1 text-xs text-ink-2">CSV for the selected range (opens in Excel)</div>
                 {exports.map((t) => (
                   <a
@@ -192,7 +206,17 @@ function FilterBar({ exports }: { exports: readonly string[] }) {
           </Button>
         </div>
       </div>
-      <div className="mt-2 flex flex-wrap items-center gap-2">
+      <button
+        type="button"
+        className="mt-2 flex min-h-11 w-full items-center justify-between rounded-md border border-line px-3 text-sm font-medium md:hidden"
+        aria-expanded={filtersOpen}
+        aria-controls="dashboard-filters"
+        onClick={() => setFiltersOpen(!filtersOpen)}
+      >
+        <span>Filters{filtered ? ` (${["plan", "provider", "key", "model"].filter((key) => p.get(key)).length} active)` : ""}</span>
+        <span>{filtersOpen ? "Hide" : "Show"}</span>
+      </button>
+      <div id="dashboard-filters" className={cx("admin-filter-fields mt-2 flex-wrap items-center gap-2 md:flex", filtersOpen ? "flex" : "hidden")}>
         <Select aria-label="Plan" value={p.get("plan")} onChange={(e) => p.set({ plan: e.target.value })} className="h-8 w-auto text-sm">
           <option value="">All plans</option>
           {options.data?.plans.map((x) => (
