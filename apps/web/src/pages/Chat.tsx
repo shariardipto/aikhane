@@ -785,7 +785,6 @@ export function Chat({ onOpenMenu, mode = "chat", incognito = false }: { onOpenM
         ) : (
           <IconButton icon="ghost" label={t("incognitoStart")} onClick={() => navigate("/incognito")} className="ml-auto" />
         )}
-        <IconButton icon="plus" label={isCode ? t("newCodeChat") : t("newChat")} onClick={() => navigate(chatPath(mode))} className="md:hidden" />
       </header>
 
       <div
