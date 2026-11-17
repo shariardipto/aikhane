@@ -23,9 +23,10 @@ connectRoutes.post("/start", async (c) => {
   const user = needUser(c);
   if (user.isAnonymous) throw new ApiError(403, "forbidden", "Sign up free to use AiKhane in VS Code.", { signupRequired: true });
   if (isEditorSession(c.var.session)) throw new ApiError(403, "forbidden", "Connect from your browser.");
-  if (c.env.REQUIRE_PHONE_VERIFICATION !== "false" && !user.phoneNumberVerified) {
-    throw new ApiError(403, "phone_required", "Verify your phone number first, then connect VS Code.");
-  }
+  // Phone verification temporarily skipped for email-only sign-up.
+  // if (c.env.REQUIRE_PHONE_VERIFICATION !== "false" && !user.phoneNumberVerified) {
+  //   throw new ApiError(403, "phone_required", "Verify your phone number first, then connect VS Code.");
+  // }
   const body = (await c.req.json().catch(() => null)) as { state?: unknown; challenge?: unknown; editor?: unknown } | null;
   if (!isState(body?.state) || !isChallenge(body?.challenge) || !isEditor(body?.editor)) {
     throw new ApiError(400, "bad_request", "This link is incomplete. Start again from VS Code.");

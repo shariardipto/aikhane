@@ -60,9 +60,10 @@ function store(c: { env: { FILES?: FileStore } }): FileStore {
 attachmentRoutes.post("/", async (c) => {
   const user = needUser(c);
   if (user.isAnonymous) throw new ApiError(403, "forbidden", "Sign up free to attach files.", { signupRequired: true });
-  if (c.env.REQUIRE_PHONE_VERIFICATION !== "false" && !user.phoneNumberVerified) {
-    throw new ApiError(403, "phone_required", "Verify your phone number to start chatting.");
-  }
+  // Phone verification temporarily skipped for email-only sign-up.
+  // if (c.env.REQUIRE_PHONE_VERIFICATION !== "false" && !user.phoneNumberVerified) {
+  //   throw new ApiError(403, "phone_required", "Verify your phone number to start chatting.");
+  // }
   const { plan } = await getActivePlan(c.var.prisma, user.id, new Date());
   if (!plan.attachments) throw new ApiError(403, "forbidden", `Attaching files isn't included in the ${plan.name} plan.`, { planId: plan.id, upgrade: true });
   const files = store(c);

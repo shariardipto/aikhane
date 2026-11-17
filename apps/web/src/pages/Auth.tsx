@@ -108,7 +108,7 @@ export function AuthPage({ mode }: { mode: "signin" | "signup" }) {
     if (oauthError) setParams(next ? { next } : {}, { replace: true });
   }, [oauthError, setParams, next]);
 
-  // Off to Google; it comes back to the chat (new accounts first verify their phone, like an email sign-up).
+  // Off to Google; it comes back to the chat. Phone verification is temporarily skipped.
   // Full addresses, because the sign-in callback is answered by the API, which may be on another port in development.
   const google = async () => {
     setGoogleBusy(true);
@@ -117,7 +117,9 @@ export function AuthPage({ mode }: { mode: "signin" | "signup" }) {
     const res = await authClient.signIn.social({
       provider: "google",
       callbackURL: `${origin}${next ?? "/"}`,
-      newUserCallbackURL: `${origin}${withNext("/verify-phone?welcome=1", next)}`,
+      // Phone verification temporarily skipped; keep the original redirect for re-enabling it.
+      // newUserCallbackURL: `${origin}${withNext("/verify-phone?welcome=1", next)}`,
+      newUserCallbackURL: `${origin}${next ?? "/"}`,
       errorCallbackURL: `${origin}${withNext(`/${mode}`, next)}`,
     });
     // Couldn't even start (Google not set up on the server, too many tries): a plain message, in the reader's language.
@@ -141,7 +143,9 @@ export function AuthPage({ mode }: { mode: "signin" | "signup" }) {
       return;
     }
     await qc.invalidateQueries();
-    navigate(mode === "signup" ? withNext("/verify-phone?welcome=1", next) : (next ?? "/"), { replace: true });
+    // Phone verification temporarily skipped; keep the original redirect for re-enabling it.
+    // navigate(mode === "signup" ? withNext("/verify-phone?welcome=1", next) : (next ?? "/"), { replace: true });
+    navigate(next ?? "/", { replace: true });
   };
 
   const signup = mode === "signup";

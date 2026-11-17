@@ -162,9 +162,10 @@ chatRoutes.post("/", async (c) => {
   // Incognito (signed-in users): like a guest chat, nothing is saved; the app sends the chat so far.
   const incognito = !isGuest && parsed.data.incognito === true;
   const conversationId = isGuest || incognito ? undefined : parsed.data.conversationId; // these have no saved conversations
-  if (!isGuest && c.env.REQUIRE_PHONE_VERIFICATION !== "false" && !user.phoneNumberVerified) {
-    throw new ApiError(403, "phone_required", "Verify your phone number to start chatting.");
-  }
+  // Phone verification temporarily skipped for email-only sign-up.
+  // if (!isGuest && c.env.REQUIRE_PHONE_VERIFICATION !== "false" && !user.phoneNumberVerified) {
+  //   throw new ApiError(403, "phone_required", "Verify your phone number to start chatting.");
+  // }
   const ipHash = await hashIp(clientIp(c.req.raw.headers), c.env.BETTER_AUTH_SECRET);
   const tool = parsed.data.tool;
   if (isGuest && tool) {
