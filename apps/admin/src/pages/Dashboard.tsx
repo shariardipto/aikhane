@@ -29,6 +29,44 @@ const TABS = [
   { id: "finance", label: "Finance", icon: Coins, exports: ["payments", "passes", "costs", "expenses"] },
 ] as const;
 
+const MOBILE_LABELS: Record<(typeof TABS)[number]["id"], string> = {
+  summary: "Summary",
+  tokens: "Capacity",
+  providers: "Providers",
+  users: "Users",
+  activity: "Activity",
+  health: "Health",
+  finance: "Finance",
+};
+
+/** A compact overview of every section, with a larger home tile. */
+function MobileSections({ active, onSelect }: { active: string; onSelect: (id: string) => void }) {
+  return (
+    <nav className="admin-section-dock mb-4 md:hidden" aria-label="Dashboard sections">
+      {TABS.map((t) => (
+        <button
+          key={t.id}
+          type="button"
+          className={cx("admin-section-tile", t.id === "summary" && "admin-section-home")}
+          aria-label={t.label}
+          aria-pressed={active === t.id}
+          aria-controls="dashboard-panel"
+          onClick={() => onSelect(t.id)}
+        >
+          <span className="admin-section-icon">
+            <t.icon size={19} strokeWidth={1.7} aria-hidden />
+          </span>
+          <span className="admin-section-name">
+            {MOBILE_LABELS[t.id]}
+            {t.id === "summary" && <span className="admin-section-caption">At a glance</span>}
+          </span>
+          <span className="admin-section-indicator" aria-hidden />
+        </button>
+      ))}
+    </nav>
+  );
+}
+
 const REPORT_NAMES: Record<string, string> = {
   daily: "Usage by day",
   providers: "Providers and connections",
@@ -64,17 +102,8 @@ export function Dashboard() {
           <p className="mt-1 text-sm text-ink-2">Usage, capacity, health and money across AiKhane. Times are Dhaka time.</p>
         </div>
       </div>
+      <MobileSections active={tab.id} onSelect={(id) => p.set({ tab: id === "summary" ? null : id })} />
       <FilterBar exports={tab.exports as readonly string[]} />
-      <label className="mb-4 flex flex-col gap-1.5 text-sm font-medium md:hidden">
-        Dashboard section
-        <Select value={tab.id} onChange={(e) => p.set({ tab: e.target.value === "summary" ? null : e.target.value })}>
-          {TABS.map((t) => (
-            <option key={t.id} value={t.id}>
-              {t.label}
-            </option>
-          ))}
-        </Select>
-      </label>
       {/* Scrolls sideways on narrow screens; the baseline sits inside the scroller so the active
           tab's underline never makes it overflow vertically (no up/down scroll arrows). */}
       <div className="mb-6 hidden overflow-x-auto overflow-y-hidden md:block" role="tablist" aria-label="Dashboard sections">
@@ -96,7 +125,7 @@ export function Dashboard() {
           ))}
         </div>
       </div>
-      <div role="tabpanel" aria-label={tab.label}>
+      <div id="dashboard-panel" role="tabpanel" aria-label={tab.label}>
         <Suspense fallback={<LoadingGrid />}>
           {tab.id === "summary" && <SummaryTab />}
           {tab.id === "tokens" && <TokensTab />}
